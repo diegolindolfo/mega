@@ -5,11 +5,11 @@
 import {
   doc,
   setDoc,
-  updateDoc,
+  writeBatch,
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import { db, ADMIN_EMAILS, PARTICIPANTES_CONFIRMADOS } from './firebase-config.js';
-import { setActiveView, state } from './store.js';
+import { setActiveView, setIncludeLegacyJogos, state } from './store.js';
 import { fetchResultadoEmCascata, parseDezenasArray } from './resultados.js';
 import {
   clearChildren,
@@ -27,6 +27,8 @@ import {
 let isSavingConfig = false;
 let isFetchingResult = false;
 let formHydrated = false;
+let configFormDirty = false;
+let lastAdminUid = null;
 let dashFilter = 'todos'; // 'todos' | 'pendentes' | 'pagos'
 let dashQuery = '';
 let adminCallbacks = {
@@ -34,6 +36,43 @@ let adminCallbacks = {
   onConfirmToggleAberto: null,
   onConfirmBatchPay: null
 };
+
+function buildCleanConfigPayload(overrides = {}) {
+  const base = state.config || {};
+  const payload = {
+    titulo: String(overrides.titulo ?? base.titulo ?? 'Bolão Mega-Sena').slice(0, 120),
+    concurso: Number(overrides.concurso ?? base.concurso ?? 3100),
+    aberto: Boolean(overrides.aberto ?? base.aberto ?? true),
+    dezenasPorJogo: Number(overrides.dezenasPorJogo ?? base.dezenasPorJogo ?? 6),
+    maxJogosPorUsuario: Number(overrides.maxJogosPorUsuario ?? base.maxJogosPorUsuario ?? 10),
+    valorCota: Number(overrides.valorCota ?? base.valorCota ?? 5),
+    chavePix: String(overrides.chavePix ?? base.chavePix ?? '').slice(0, 140),
+    pixTitular: String(overrides.pixTitular ?? base.pixTitular ?? '').slice(0, 120),
+    pixBanco: String(overrides.pixBanco ?? base.pixBanco ?? '').slice(0, 100),
+    adminEmails: Array.isArray(overrides.adminEmails ?? base.adminEmails)
+      ? (overrides.adminEmails ?? base.adminEmails)
+      : [],
+    resultado: overrides.resultado !== undefined ? overrides.resultado : (base.resultado ?? null),
+    updatedAt: serverTimestamp(),
+    updatedBy: String(state.user?.email || 'admin').slice(0, 160)
+  };
+  return payload;
+}
+
+async function batchConfirmPaid(pendingIds) {
+  const chunkSize = 400;
+  for (let i = 0; i < pendingIds.length; i += chunkSize) {
+    const batch = writeBatch(db);
+    const slice = pendingIds.slice(i, i + chunkSize);
+    for (const id of slice) {
+      batch.update(doc(db, 'jogos', id), {
+        pago: true,
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
+  }
+}
 
 /**
  * Initializes Admin dashboard controls, form, and result lookup listeners.
@@ -83,12 +122,7 @@ export function initAdmin({ onToast, onConfirmToggleAberto, onConfirmBatchPay })
     try {
       await setDoc(
         doc(db, 'config', 'bolaoAtual'),
-        {
-          ...state.config,
-          adminEmails: [...current, email],
-          updatedAt: serverTimestamp(),
-          updatedBy: state.user?.email || 'admin'
-        },
+        buildCleanConfigPayload({ adminEmails: [...current, email] }),
         { merge: true }
       );
       if (input) input.value = '';
@@ -128,6 +162,23 @@ export function initAdmin({ onToast, onConfirmToggleAberto, onConfirmBatchPay })
     onToast(ok ? 'Lista copiada!' : 'Não foi possível copiar.', ok ? 'success' : 'warning');
   });
 
+  document.getElementById('btn-toggle-legacy-jogos')?.addEventListener('click', () => {
+    setIncludeLegacyJogos(!state.includeLegacyJogos);
+  });
+
+  const markConfigDirty = () => {
+    configFormDirty = true;
+    document.getElementById('cfg-unsaved-bar')?.classList.remove('hidden');
+  };
+  form?.addEventListener('input', markConfigDirty);
+  form?.addEventListener('change', markConfigDirty);
+
+  document.getElementById('btn-descartar-config')?.addEventListener('click', () => {
+    configFormDirty = false;
+    renderAdmin(true, onToast);
+    onToast('Alterações não salvas descartadas.', 'info');
+  });
+
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!state.isAdmin || isSavingConfig) return;
@@ -142,8 +193,8 @@ export function initAdmin({ onToast, onConfirmToggleAberto, onConfirmBatchPay })
     const pixBanco = document.getElementById('cfg-pix-banco').value.trim();
     const aberto = document.getElementById('cfg-aberto').checked;
 
-    if (!titulo || !Number.isInteger(concurso) || concurso < 1) {
-      onToast('Informe título e número de concurso válidos.', 'warning');
+    if (!titulo || !Number.isInteger(concurso) || concurso < 1 || concurso > 999999) {
+      onToast('Informe título e número de concurso válidos (1 a 999999).', 'warning');
       return;
     }
     if (!Number.isInteger(dezenasPorJogo) || dezenasPorJogo < 6 || dezenasPorJogo > 20) {
@@ -154,8 +205,8 @@ export function initAdmin({ onToast, onConfirmToggleAberto, onConfirmBatchPay })
       onToast('Limite de jogos por participante deve estar entre 1 e 100.', 'warning');
       return;
     }
-    if (!Number.isFinite(valorCota) || valorCota < 0) {
-      onToast('Informe um valor de cota válido.', 'warning');
+    if (!Number.isFinite(valorCota) || valorCota < 0 || valorCota > 1000000) {
+      onToast('Informe um valor de cota válido (0 a 1.000.000).', 'warning');
       return;
     }
 
@@ -168,21 +219,22 @@ export function initAdmin({ onToast, onConfirmToggleAberto, onConfirmBatchPay })
     renderAdmin(false, onToast);
 
     try {
-      await setDoc(doc(db, 'config', 'bolaoAtual'), {
-        titulo: titulo.slice(0, 120),
-        concurso,
-        aberto,
-        dezenasPorJogo,
-        maxJogosPorUsuario,
-        valorCota,
-        chavePix: chavePix.slice(0, 140),
-        pixTitular: pixTitular.slice(0, 120),
-        pixBanco: pixBanco.slice(0, 100),
-        adminEmails: Array.isArray(state.config.adminEmails) ? state.config.adminEmails : [],
-        resultado: currentResultado,
-        updatedAt: serverTimestamp(),
-        updatedBy: state.user?.email || 'admin'
-      });
+      await setDoc(
+        doc(db, 'config', 'bolaoAtual'),
+        buildCleanConfigPayload({
+          titulo,
+          concurso,
+          aberto,
+          dezenasPorJogo,
+          maxJogosPorUsuario,
+          valorCota,
+          chavePix,
+          pixTitular,
+          pixBanco,
+          resultado: currentResultado
+        })
+      );
+      configFormDirty = false;
       onToast('Configurações do bolão salvas!', 'success');
     } catch {
       onToast('Erro ao salvar configurações no Firestore.', 'error');
@@ -204,12 +256,7 @@ export function initAdmin({ onToast, onConfirmToggleAberto, onConfirmBatchPay })
     try {
       await setDoc(
         doc(db, 'config', 'bolaoAtual'),
-        {
-          ...state.config,
-          aberto: nextAberto,
-          updatedAt: serverTimestamp(),
-          updatedBy: state.user?.email || 'admin'
-        },
+        buildCleanConfigPayload({ aberto: nextAberto }),
         { merge: true }
       );
       onToast(nextAberto ? 'Bolão reaberto para apostas.' : 'Bolão fechado para novas apostas.', 'success');
@@ -271,10 +318,21 @@ export function initAdmin({ onToast, onConfirmToggleAberto, onConfirmBatchPay })
       dateInput.value = existing?.data || new Date().toLocaleDateString('pt-BR');
     }
     manualModal?.classList.remove('hidden');
+    document.getElementById('manual-d1')?.focus();
   });
 
-  btnCancelarManual?.addEventListener('click', () => {
+  const closeManualModal = () => {
     manualModal?.classList.add('hidden');
+  };
+
+  btnCancelarManual?.addEventListener('click', closeManualModal);
+  manualModal?.addEventListener('click', (event) => {
+    if (event.target === manualModal) closeManualModal();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && manualModal && !manualModal.classList.contains('hidden')) {
+      closeManualModal();
+    }
   });
 
   manualForm?.addEventListener('submit', async (event) => {
@@ -322,12 +380,7 @@ export function initAdmin({ onToast, onConfirmToggleAberto, onConfirmBatchPay })
 async function saveResultado(resultado) {
   await setDoc(
     doc(db, 'config', 'bolaoAtual'),
-    {
-      ...state.config,
-      resultado,
-      updatedAt: serverTimestamp(),
-      updatedBy: state.user?.email || 'admin'
-    },
+    buildCleanConfigPayload({ resultado }),
     { merge: true }
   );
 }
@@ -338,7 +391,15 @@ async function saveResultado(resultado) {
 export function renderAdmin(forceSync = false, onToast) {
   if (!state.isAdmin) return;
 
+  const currentUid = state.user?.uid || null;
+  if (currentUid !== lastAdminUid) {
+    formHydrated = false;
+    configFormDirty = false;
+    lastAdminUid = currentUid;
+  }
+
   renderDashboardKpis();
+  renderContestLegacyNotice();
   renderDashboardLedger(onToast);
   renderParticipationRoster();
   renderAdminsManager(onToast);
@@ -346,8 +407,7 @@ export function renderAdmin(forceSync = false, onToast) {
   const form = document.getElementById('admin-config-form');
   if (!form) return;
 
-  const activeInsideForm = form.contains(document.activeElement);
-  if (!formHydrated || forceSync || !activeInsideForm) {
+  if (!formHydrated || forceSync || !configFormDirty) {
     document.getElementById('cfg-titulo').value = state.config.titulo || '';
     document.getElementById('cfg-concurso').value = state.config.concurso ?? 3100;
     document.getElementById('cfg-dezenas').value = state.config.dezenasPorJogo ?? 6;
@@ -358,7 +418,10 @@ export function renderAdmin(forceSync = false, onToast) {
     document.getElementById('cfg-pix-banco').value = state.config.pixBanco || '';
     document.getElementById('cfg-aberto').checked = Boolean(state.config.aberto);
     formHydrated = true;
+    configFormDirty = false;
   }
+
+  document.getElementById('cfg-unsaved-bar')?.classList.toggle('hidden', !configFormDirty);
 
   const btnSave = document.getElementById('btn-salvar-config');
   if (btnSave) {
@@ -417,6 +480,40 @@ function renderDashboardKpis() {
       dash.repetidosCount > 0
         ? `${pluralize(dash.repetidosCount, 'jogo')} com dezenas repetidas`
         : 'Nenhuma combinação repetida';
+  }
+}
+
+function renderContestLegacyNotice() {
+  const wrap = document.getElementById('dash-legacy-notice');
+  const textEl = document.getElementById('dash-legacy-notice-text');
+  const btn = document.getElementById('btn-toggle-legacy-jogos');
+  if (!wrap || !textEl || !btn) return;
+
+  const hasLegacyControl = state.legacyHiddenCount > 0 || state.includeLegacyJogos;
+  const hasOtherTagged = state.otherContestCount > state.legacyHiddenCount;
+
+  if (!hasLegacyControl && !hasOtherTagged) {
+    wrap.classList.add('hidden');
+    return;
+  }
+
+  wrap.classList.remove('hidden');
+  if (state.includeLegacyJogos) {
+    textEl.textContent = `Exibindo também jogos legados sem marcação de concurso junto ao concurso ${state.config.concurso}.`;
+    btn.textContent = 'Ocultar jogos legados';
+    btn.classList.remove('hidden');
+  } else if (state.legacyHiddenCount > 0) {
+    const verb = state.legacyHiddenCount === 1 ? 'está oculto' : 'estão ocultos';
+    textEl.textContent = `${pluralize(state.legacyHiddenCount, 'jogo')} de concurso anterior (sem etiqueta) ${verb} no concurso ${state.config.concurso}.`;
+    btn.textContent = 'Mostrar jogos legados';
+    btn.classList.remove('hidden');
+  } else {
+    const verb =
+      state.otherContestCount === 1
+        ? 'está arquivado e oculto'
+        : 'estão arquivados e ocultos';
+    textEl.textContent = `${pluralize(state.otherContestCount, 'jogo')} de outros concursos ${verb} do concurso ${state.config.concurso}.`;
+    btn.classList.add('hidden');
   }
 }
 
@@ -517,14 +614,7 @@ function renderDashboardLedger(onToast) {
               btn.disabled = true;
               btn.textContent = 'Confirmando...';
               try {
-                await Promise.all(
-                  p.pendingIds.map((id) =>
-                    updateDoc(doc(db, 'jogos', id), {
-                      pago: true,
-                      updatedAt: serverTimestamp()
-                    })
-                  )
-                );
+                await batchConfirmPaid(p.pendingIds);
                 if (onToast) {
                   onToast(`Pagamentos de ${p.userName} confirmados!`, 'success');
                 }
@@ -639,12 +729,7 @@ function renderAdminsManager(onToast) {
               const next = extras.filter((e) => String(e).trim().toLowerCase() !== cleanEmail);
               await setDoc(
                 doc(db, 'config', 'bolaoAtual'),
-                {
-                  ...state.config,
-                  adminEmails: next,
-                  updatedAt: serverTimestamp(),
-                  updatedBy: state.user?.email || 'admin'
-                },
+                buildCleanConfigPayload({ adminEmails: next }),
                 { merge: true }
               );
               if (onToast) onToast(`Administrador ${cleanEmail} removido.`, 'success');

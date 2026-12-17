@@ -721,3 +721,89 @@ export function computeParticipationRoster(jogos, confirmedNames) {
     items
   };
 }
+
+/**
+ * Encodes the target contest number into the allowed `origem` field (<= 40 chars)
+ * so new bets are isolated per contest while remaining 100% compatible with deployed rules.
+ * @param {string} baseOrigem
+ * @param {number|string} concurso
+ * @returns {string}
+ */
+export function buildOrigemWithConcurso(baseOrigem, concurso) {
+  const cleanBase = String(baseOrigem || 'app')
+    .replace(/:c\d+$/i, '')
+    .trim()
+    .slice(0, 28) || 'app';
+  const num = Number(concurso);
+  if (!Number.isInteger(num) || num < 1 || num > 999999) {
+    return cleanBase.slice(0, 40);
+  }
+  return `${cleanBase}:c${num}`.slice(0, 40);
+}
+
+/**
+ * Extracts the contest number from a bet document (`jogo.concurso` or `origem` `:cNNNN` suffix).
+ * Returns null for legacy documents created before contest tagging.
+ * @param {object|null|undefined} jogo
+ * @returns {number|null}
+ */
+export function extractConcursoFromJogo(jogo) {
+  if (!jogo || typeof jogo !== 'object') return null;
+  const direct = Number(jogo.concurso);
+  if (Number.isInteger(direct) && direct >= 1 && direct <= 999999) {
+    return direct;
+  }
+  if (typeof jogo.origem === 'string') {
+    const match = jogo.origem.match(/:c(\d{1,6})$/i);
+    if (match) {
+      const parsed = Number(match[1]);
+      if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 999999) {
+        return parsed;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Filters bets belonging to the active contest, keeping legacy untagged bets attached
+ * to the initial bolão (3100) unless `includeLegacy` is explicitly toggled on.
+ * @param {Array<object>} allJogos
+ * @param {number} activeConcurso
+ * @param {{ legacyConcurso?: number, includeLegacy?: boolean }} [options]
+ * @returns {{ jogos: Array<object>, otherContestCount: number, legacyHiddenCount: number }}
+ */
+export function filterJogosForConcurso(
+  allJogos,
+  activeConcurso,
+  { legacyConcurso = 3100, includeLegacy = false } = {}
+) {
+  const target = Number(activeConcurso);
+  const list = Array.isArray(allJogos) ? allJogos : [];
+  if (!Number.isInteger(target) || target < 1) {
+    return { jogos: [...list], otherContestCount: 0, legacyHiddenCount: 0 };
+  }
+
+  const jogos = [];
+  let otherContestCount = 0;
+  let legacyHiddenCount = 0;
+
+  for (const jogo of list) {
+    const betConcurso = extractConcursoFromJogo(jogo);
+    if (betConcurso !== null) {
+      if (betConcurso === target) {
+        jogos.push(jogo);
+      } else {
+        otherContestCount += 1;
+      }
+    } else if (target === Number(legacyConcurso) || includeLegacy) {
+      jogos.push(jogo);
+    } else {
+      legacyHiddenCount += 1;
+      otherContestCount += 1;
+    }
+  }
+
+  return { jogos, otherContestCount, legacyHiddenCount };
+}
+

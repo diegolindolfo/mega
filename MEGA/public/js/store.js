@@ -11,6 +11,7 @@ import {
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import { db, DEFAULT_BOLAO_CONFIG, isAdminUser, isRootAdminUser } from './firebase-config.js';
+import { filterJogosForConcurso } from './utils.js';
 
 const listeners = new Set();
 let unsubConfig = null;
@@ -25,7 +26,11 @@ export const state = {
   loadingData: false,
   configExists: false,
   config: { ...DEFAULT_BOLAO_CONFIG },
+  allJogos: [],
   jogos: [],
+  otherContestCount: 0,
+  legacyHiddenCount: 0,
+  includeLegacyJogos: false,
   filter: 'todos', // 'todos' | 'meus' | 'pagos' | 'pendentes'
   activeView: 'apostas', // 'apostas' | 'resultados' | 'admin' | 'print'
   mobileApostasTab: 'cartela', // 'cartela' | 'jogos'
@@ -36,6 +41,22 @@ export const state = {
     density: '2col' // '2col' | '1col'
   }
 };
+
+export function syncActiveJogos() {
+  const result = filterJogosForConcurso(state.allJogos, state.config.concurso, {
+    legacyConcurso: DEFAULT_BOLAO_CONFIG.concurso,
+    includeLegacy: state.includeLegacyJogos
+  });
+  state.jogos = result.jogos;
+  state.otherContestCount = result.otherContestCount;
+  state.legacyHiddenCount = result.legacyHiddenCount;
+}
+
+export function setIncludeLegacyJogos(include) {
+  state.includeLegacyJogos = Boolean(include);
+  syncActiveJogos();
+  notifyState();
+}
 
 export function subscribeState(fn) {
   listeners.add(fn);
@@ -79,7 +100,11 @@ export function stopRealtimeListeners() {
     unsubJogos();
     unsubJogos = null;
   }
+  state.allJogos = [];
   state.jogos = [];
+  state.otherContestCount = 0;
+  state.legacyHiddenCount = 0;
+  state.includeLegacyJogos = false;
   state.config = { ...DEFAULT_BOLAO_CONFIG };
   state.configExists = false;
   state.loadingData = false;
@@ -120,6 +145,7 @@ export function startRealtimeListeners(onError) {
           }
         }
       }
+      syncActiveJogos();
       state.loadingData = false;
       notifyState();
     },
@@ -134,7 +160,8 @@ export function startRealtimeListeners(onError) {
   unsubJogos = onSnapshot(
     jogosQuery,
     (snapshot) => {
-      state.jogos = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      state.allJogos = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      syncActiveJogos();
       notifyState();
     },
     (err) => {

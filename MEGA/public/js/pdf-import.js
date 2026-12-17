@@ -12,6 +12,7 @@ import { db } from './firebase-config.js';
 import { state } from './store.js';
 import {
   buildChaveUnica,
+  buildOrigemWithConcurso,
   clearChildren,
   createEl,
   formatDezena,
@@ -126,17 +127,23 @@ async function handleFileUpload(file, onToast) {
   renderedCanvases = [];
 
   if (file.type.startsWith('image/')) {
-    setImportStatus(`Imagem "${file.name}" carregada. Você pode rodar o OCR ou preencher/ajustar na tabela.`);
-    const img = await loadImageFile(file);
-    const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    canvas.className = 'w-full rounded-lg border border-[var(--border-subtle)] bg-white';
-    canvas.getContext('2d').drawImage(img, 0, 0);
-    renderedCanvases.push(canvas);
-    previewEl?.appendChild(canvas);
-    document.getElementById('btn-import-run-ocr')?.classList.remove('hidden');
-    await runOcrOnRenderedPages(onToast);
+    setImportStatus(`Carregando imagem "${file.name}"...`);
+    try {
+      const img = await loadImageFile(file);
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      canvas.className = 'w-full rounded-lg border border-[var(--border-subtle)] bg-white';
+      canvas.getContext('2d').drawImage(img, 0, 0);
+      renderedCanvases.push(canvas);
+      previewEl?.appendChild(canvas);
+      document.getElementById('btn-import-run-ocr')?.classList.remove('hidden');
+      setImportStatus(`Imagem "${file.name}" carregada. Você pode rodar o OCR ou preencher/ajustar na tabela.`);
+      await runOcrOnRenderedPages(onToast);
+    } catch {
+      setImportStatus(`Não foi possível abrir a imagem "${file.name}". Verifique se o arquivo não está corrompido.`);
+      onToast('Erro ao carregar imagem. Tente outro arquivo.', 'error');
+    }
     return;
   }
 
@@ -298,23 +305,31 @@ function getValidatedDrafts() {
   const existingKeysByUser = new Set(
     state.jogos.map((j) => `${j.uid}::${j.chaveUnica}`)
   );
+  const seenInBatch = new Set();
 
   return draftRows.map((row, index) => {
     const userName = String(row.userName || '').trim();
     const uid = slugifyParticipantId(userName);
     const parsed = parseDezenasInput(row.dezenasText, expected);
     const chaveUnica = parsed.valid ? buildChaveUnica(parsed.dezenas) : '';
-    const alreadyRegistered =
-      parsed.valid && userName && existingKeysByUser.has(`${uid}::${chaveUnica}`);
+    const key = parsed.valid && userName ? `${uid}::${chaveUnica}` : '';
+    const alreadyRegistered = Boolean(key && existingKeysByUser.has(key));
+    const duplicateInBatch = Boolean(key && !alreadyRegistered && seenInBatch.has(key));
+    if (key && !alreadyRegistered) {
+      seenInBatch.add(key);
+    }
 
     let statusText = parsed.reason;
-    let ready = parsed.valid && Boolean(userName) && !alreadyRegistered;
+    let ready = parsed.valid && Boolean(userName) && !alreadyRegistered && !duplicateInBatch;
 
     if (!userName) {
       statusText = 'Informe o nome';
       ready = false;
     } else if (alreadyRegistered) {
       statusText = 'Já cadastrado';
+      ready = false;
+    } else if (duplicateInBatch) {
+      statusText = 'Duplicado na fila';
       ready = false;
     }
 
@@ -329,9 +344,20 @@ function getValidatedDrafts() {
       chaveUnica,
       statusText,
       alreadyRegistered,
+      duplicateInBatch,
       ready
     };
   });
+}
+
+function getStatusBadgeClass(item) {
+  return `type-sm font-semibold px-2.5 py-1 rounded-md border ${
+    item.ready
+      ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+      : item.alreadyRegistered
+      ? 'bg-gray-100 text-gray-800 border-gray-300'
+      : 'bg-amber-100 text-amber-900 border-amber-300'
+  }`;
 }
 
 /**
@@ -365,10 +391,11 @@ export function renderPdfImportReview(onToast) {
   clearChildren(listEl);
 
   for (const item of validated) {
+    const rowNum = item.index + 1;
     const nameInput = createEl('input', {
       type: 'text',
       className: 'px-2.5 py-2 rounded-lg border border-[var(--border-strong)] bg-white type-body w-36 min-w-0',
-      attrs: { value: item.userName, placeholder: 'Nome' }
+      attrs: { value: item.userName, placeholder: 'Nome', 'aria-label': `Nome da linha ${rowNum}` }
     });
     nameInput.value = item.userName;
     nameInput.addEventListener('input', (e) => {
@@ -379,7 +406,7 @@ export function renderPdfImportReview(onToast) {
     const celulaInput = createEl('input', {
       type: 'text',
       className: 'px-2.5 py-2 rounded-lg border border-[var(--border-strong)] bg-white type-body w-24 min-w-0',
-      attrs: { value: item.celula, placeholder: 'Célula' }
+      attrs: { value: item.celula, placeholder: 'Célula', 'aria-label': `Célula da linha ${rowNum}` }
     });
     celulaInput.value = item.celula;
     celulaInput.addEventListener('input', (e) => {
@@ -389,7 +416,11 @@ export function renderPdfImportReview(onToast) {
     const dezenasInput = createEl('input', {
       type: 'text',
       className: 'px-2.5 py-2 rounded-lg border border-[var(--border-strong)] bg-white type-body tabular-nums flex-1 min-w-[10rem]',
-      attrs: { value: item.dezenasText, placeholder: '05 10 28 33 37 53' }
+      attrs: {
+        value: item.dezenasText,
+        placeholder: '05 10 28 33 37 53',
+        'aria-label': `Dezenas da linha ${rowNum}`
+      }
     });
     dezenasInput.value = item.dezenasText;
     dezenasInput.addEventListener('input', (e) => {
@@ -407,13 +438,8 @@ export function renderPdfImportReview(onToast) {
     });
 
     const statusBadge = createEl('span', {
-      className: `type-sm font-semibold px-2.5 py-1 rounded-md border ${
-        item.ready
-          ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
-          : item.alreadyRegistered
-          ? 'bg-gray-100 text-gray-800 border-gray-300'
-          : 'bg-amber-100 text-amber-900 border-amber-300'
-      }`,
+      className: getStatusBadgeClass(item),
+      dataset: { rowStatusIdx: String(item.index) },
       text: item.statusText
     });
 
@@ -450,6 +476,7 @@ export function renderPdfImportReview(onToast) {
 function updateCommitSummaryOnly() {
   const btnCommit = document.getElementById('btn-import-commit');
   const summaryEl = document.getElementById('pdf-review-summary');
+  const listEl = document.getElementById('pdf-review-list');
   const validated = getValidatedDrafts();
   const readyCount = validated.filter((v) => v.ready).length;
   const existingCount = validated.filter((v) => v.alreadyRegistered).length;
@@ -464,6 +491,15 @@ function updateCommitSummaryOnly() {
     btnCommit.textContent = isImporting
       ? 'Cadastrando...'
       : `Cadastrar ${readyCount} ${readyCount === 1 ? 'jogo válido' : 'jogos válidos'}`;
+  }
+  if (listEl) {
+    for (const item of validated) {
+      const badge = listEl.querySelector(`[data-row-status-idx="${item.index}"]`);
+      if (badge) {
+        badge.textContent = item.statusText;
+        badge.className = getStatusBadgeClass(item);
+      }
+    }
   }
 }
 
@@ -492,7 +528,7 @@ async function commitValidRows(onToast) {
           chaveUnica: item.chaveUnica,
           pago: item.pago,
           celula: item.celula.slice(0, 60),
-          origem: 'pdf-import',
+          origem: buildOrigemWithConcurso('pdf-import', state.config.concurso),
           createdAt: serverTimestamp()
         });
       }

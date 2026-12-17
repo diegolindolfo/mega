@@ -5,8 +5,11 @@ import path from 'node:path';
 
 import {
   buildChaveUnica,
+  buildOrigemWithConcurso,
   computeParticipationRoster,
   countHits,
+  extractConcursoFromJogo,
+  filterJogosForConcurso,
   findUnclaimedProfiles,
   formatDezena,
   generateSurpresinha,
@@ -275,4 +278,40 @@ test('pluralize handles singular and plural counts cleanly', () => {
   assert.equal(pluralize(2, 'jogo'), '2 jogos');
   assert.equal(pluralize(1, 'pendente'), '1 pendente');
   assert.equal(pluralize(3, 'pendente'), '3 pendentes');
+});
+
+test('buildOrigemWithConcurso, extractConcursoFromJogo, and filterJogosForConcurso isolate contests while preserving legacy bets', () => {
+  assert.equal(buildOrigemWithConcurso('app', 3100), 'app:c3100');
+  assert.equal(buildOrigemWithConcurso('pdf-import', 3105), 'pdf-import:c3105');
+  assert.equal(buildOrigemWithConcurso('admin-cartela:c3100', 3106), 'admin-cartela:c3106');
+  assert.ok(buildOrigemWithConcurso('pdf-import', 999999).length <= 40);
+
+  assert.equal(extractConcursoFromJogo({ origem: 'app:c3105' }), 3105);
+  assert.equal(extractConcursoFromJogo({ concurso: 3110, origem: 'app:c3105' }), 3110);
+  assert.equal(extractConcursoFromJogo({ origem: 'pdf-import' }), null);
+  assert.equal(extractConcursoFromJogo({}), null);
+
+  const allJogos = [
+    { id: 'legacy-1', origem: 'pdf-import' },
+    { id: 'c3100-1', origem: 'app:c3100' },
+    { id: 'c3101-1', origem: 'app:c3101' },
+    { id: 'c3101-2', origem: 'admin-cartela:c3101' }
+  ];
+
+  // On initial contest 3100: legacy + 3100 bets show; 3101 bets stay hidden
+  const on3100 = filterJogosForConcurso(allJogos, 3100);
+  assert.deepEqual(on3100.jogos.map((j) => j.id), ['legacy-1', 'c3100-1']);
+  assert.equal(on3100.otherContestCount, 2);
+  assert.equal(on3100.legacyHiddenCount, 0);
+
+  // On new contest 3101: only 3101 bets show; legacy bet is tracked in legacyHiddenCount
+  const on3101 = filterJogosForConcurso(allJogos, 3101);
+  assert.deepEqual(on3101.jogos.map((j) => j.id), ['c3101-1', 'c3101-2']);
+  assert.equal(on3101.otherContestCount, 2);
+  assert.equal(on3101.legacyHiddenCount, 1);
+
+  // When Admin toggles includeLegacy on 3101: legacy bet reappears alongside 3101 bets
+  const on3101WithLegacy = filterJogosForConcurso(allJogos, 3101, { includeLegacy: true });
+  assert.deepEqual(on3101WithLegacy.jogos.map((j) => j.id), ['legacy-1', 'c3101-1', 'c3101-2']);
+  assert.equal(on3101WithLegacy.legacyHiddenCount, 0);
 });

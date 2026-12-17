@@ -11,6 +11,7 @@ import { db, PARTICIPANTES_CONFIRMADOS } from './firebase-config.js';
 import { setActiveView, state } from './store.js';
 import {
   buildChaveUnica,
+  buildOrigemWithConcurso,
   clearChildren,
   createEl,
   formatDezena,
@@ -24,6 +25,7 @@ import {
 
 const selectedNumbers = new Set();
 let isSubmitting = false;
+let lastRenderedUid = null;
 
 /**
  * Initializes event listeners for the interactive cartela controls.
@@ -98,14 +100,16 @@ async function handleRegisterBet({ onToast, onConfirmDuplicate }) {
     return;
   }
 
-  if (!state.config.aberto) {
+  const required = Number(state.config.dezenasPorJogo) || 6;
+  const maxJogos = Number(state.config.maxJogosPorUsuario) || 10;
+  const target = getBetTarget();
+  const canBetClosed = Boolean(state.isAdmin && target.isBehalf);
+
+  if (!state.config.aberto && !canBetClosed) {
     onToast('O bolão está fechado para novas apostas.', 'error');
     return;
   }
 
-  const required = Number(state.config.dezenasPorJogo) || 6;
-  const maxJogos = Number(state.config.maxJogosPorUsuario) || 10;
-  const target = getBetTarget();
   const targetGamesCount = state.jogos.filter((j) => j.uid === target.uid).length;
 
   if (!target.isBehalf && targetGamesCount >= maxJogos) {
@@ -140,11 +144,9 @@ async function handleRegisterBet({ onToast, onConfirmDuplicate }) {
       dezenas: sorted,
       chaveUnica,
       pago: false,
+      origem: buildOrigemWithConcurso(target.isBehalf ? 'admin-cartela' : 'app', state.config.concurso),
       createdAt: serverTimestamp()
     };
-    if (target.isBehalf) {
-      payload.origem = 'admin-cartela';
-    }
     await addDoc(collection(db, 'jogos'), payload);
     selectedNumbers.clear();
     onToast(
@@ -181,6 +183,12 @@ export function renderCartela() {
 
   if (!grid) return;
 
+  const currentUid = state.user?.uid || null;
+  if (currentUid !== lastRenderedUid) {
+    selectedNumbers.clear();
+    lastRenderedUid = currentUid;
+  }
+
   const required = Number(state.config.dezenasPorJogo) || 6;
   const maxJogos = Number(state.config.maxJogosPorUsuario) || 10;
   const isOpen = Boolean(state.config.aberto) && state.configExists;
@@ -189,7 +197,9 @@ export function renderCartela() {
   const behalfSelect = document.getElementById('cartela-behalf-select');
   if (behalfWrap && behalfSelect) {
     behalfWrap.classList.toggle('hidden', !state.isAdmin);
-    if (state.isAdmin && behalfSelect.options.length === 0) {
+    if (!state.isAdmin) {
+      behalfSelect.value = '';
+    } else if (behalfSelect.options.length === 0) {
       behalfSelect.appendChild(
         createEl('option', {
           attrs: { value: '' },
@@ -208,6 +218,7 @@ export function renderCartela() {
   }
 
   const target = state.user ? getBetTarget() : { isBehalf: false, uid: '' };
+  const canBetNow = isOpen || Boolean(state.isAdmin && target.isBehalf && state.configExists);
   const myGames = state.user ? state.jogos.filter((j) => j.uid === state.user.uid) : [];
   const reachedLimit = !target.isBehalf && myGames.length >= maxJogos;
 
@@ -220,6 +231,13 @@ export function renderCartela() {
 
   if (closedBanner) {
     closedBanner.classList.toggle('hidden', isOpen || !state.configExists);
+    if (!isOpen && state.configExists) {
+      closedBanner.textContent = state.isAdmin
+        ? target.isBehalf
+          ? `Apostas encerradas para participantes. Registrando como Admin para ${target.userName}.`
+          : 'Apostas encerradas. Como Admin, selecione um participante acima para registrar em nome dele.'
+        : 'Apostas encerradas.';
+    }
   }
 
   if (counterEl) {
@@ -287,7 +305,7 @@ export function renderCartela() {
 
   if (reachedLimit) return;
 
-  const disabledGrid = !isOpen || isSubmitting;
+  const disabledGrid = !canBetNow || isSubmitting;
 
   clearChildren(grid);
   for (let num = 1; num <= 60; num += 1) {

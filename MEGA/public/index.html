@@ -214,27 +214,32 @@
               </button>
             </div>
 
-            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div class="space-y-2.5">
               <button
                 id="btn-claim-suggested"
                 type="button"
                 class="hidden btn-transition touch-target w-full sm:w-auto px-4 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-sm cursor-pointer shrink-0"
               ></button>
 
-              <div id="claim-select-row" class="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
-                <select
-                  id="claim-profile-select"
-                  aria-label="Selecionar nome já registrado"
-                  class="flex-1 min-w-0 px-3 py-2.5 rounded-lg border border-emerald-300 bg-white text-[var(--text-primary)] type-body"
-                ></select>
-                <button
-                  id="btn-claim-selected"
-                  type="button"
-                  class="btn-transition touch-target px-4 py-2.5 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-950 font-semibold type-sm cursor-pointer shrink-0"
-                >
-                  Vincular
-                </button>
-              </div>
+              <details id="claim-other-details" class="hidden">
+                <summary id="claim-other-summary" class="type-sm font-semibold text-emerald-900 cursor-pointer py-1">
+                  Escolher outro nome da lista
+                </summary>
+                <div id="claim-select-row" class="mt-2 flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
+                  <select
+                    id="claim-profile-select"
+                    aria-label="Selecionar nome já registrado"
+                    class="flex-1 min-w-0 px-3 py-2.5 rounded-lg border border-emerald-300 bg-white text-[var(--text-primary)] type-body"
+                  ></select>
+                  <button
+                    id="btn-claim-selected"
+                    type="button"
+                    class="btn-transition touch-target px-4 py-2.5 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-950 font-semibold type-sm cursor-pointer shrink-0"
+                  >
+                    Vincular
+                  </button>
+                </div>
+              </details>
             </div>
           </div>
 
@@ -481,6 +486,21 @@
             </div>
           </div>
 
+          <!-- Contest Archive / Legacy Bets Notice -->
+          <div
+            id="dash-legacy-notice"
+            class="hidden bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <p id="dash-legacy-notice-text" class="type-sm font-medium text-[var(--text-muted)]"></p>
+            <button
+              id="btn-toggle-legacy-jogos"
+              type="button"
+              class="btn-transition touch-target px-4 py-2 rounded-lg border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer shrink-0"
+            >
+              Mostrar jogos legados
+            </button>
+          </div>
+
           <!-- Participant Payment Ledger -->
           <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-5 space-y-4">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -696,6 +716,7 @@
                       id="cfg-valor-cota"
                       type="number"
                       min="0"
+                      max="1000000"
                       step="0.01"
                       required
                       class="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] type-body tabular-nums"
@@ -745,6 +766,17 @@
                     Bolão aberto para novos jogos e exclusões
                   </span>
                 </label>
+
+                <div id="cfg-unsaved-bar" class="hidden flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-100 border border-amber-300">
+                  <span class="type-sm font-semibold text-amber-900">Você tem alterações não salvas.</span>
+                  <button
+                    id="btn-descartar-config"
+                    type="button"
+                    class="type-sm font-semibold text-amber-900 hover:underline cursor-pointer"
+                  >
+                    Descartar
+                  </button>
+                </div>
 
                 <div class="pt-2">
                   <button

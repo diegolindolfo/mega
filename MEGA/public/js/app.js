@@ -89,15 +89,26 @@ function openConfirmDialog({ title, message, confirmLabel = 'Confirmar', danger 
       modal.classList.add('hidden');
       btnConfirm.removeEventListener('click', onOk);
       btnCancel.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKeyDown);
       resolve(result);
     };
 
     const onOk = () => cleanup(true);
     const onCancel = () => cleanup(false);
+    const onBackdrop = (event) => {
+      if (event.target === modal) cleanup(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') cleanup(false);
+    };
 
     btnConfirm.addEventListener('click', onOk);
     btnCancel.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKeyDown);
     modal.classList.remove('hidden');
+    (danger ? btnCancel : btnConfirm).focus();
   });
 }
 
@@ -428,10 +439,18 @@ function bootstrap() {
     onConfirmClaim: (profile) =>
       openConfirmDialog({
         title: `Vincular jogos de ${profile.userName}`,
-        message: `Confirmar que os ${pluralize(profile.count, 'jogo')} registrados como ${profile.userName} pertencem à sua conta Google (${
-          state.user?.email || ''
-        })?`,
-        confirmLabel: 'Sim, vincular à minha conta'
+        message: profile.isSuggested
+          ? `Confirmar que os ${pluralize(profile.count, 'jogo')} registrados como ${profile.userName} pertencem à sua conta Google (${
+              state.user?.email || ''
+            })?`
+          : `Atenção: o nome da sua conta Google (${
+              state.user?.displayName || state.user?.email || ''
+            }) não coincide automaticamente com ${profile.userName}. Confirme apenas se esses ${pluralize(
+              profile.count,
+              'jogo'
+            )} forem realmente seus.`,
+        confirmLabel: 'Sim, vincular à minha conta',
+        danger: !profile.isSuggested
       })
   });
   initResultadosPage();

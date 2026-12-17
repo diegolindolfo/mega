@@ -12,7 +12,7 @@ import { state } from './store.js';
 import { clearChildren, createEl, findUnclaimedProfiles, pluralize } from './utils.js';
 
 let isClaiming = false;
-let dismissedForSession = false;
+let dismissedForUid = null;
 
 /**
  * Initializes event listeners for the name-claiming banner.
@@ -39,7 +39,7 @@ export function initClaimProfile({ onToast, onConfirmClaim }) {
   });
 
   btnDismiss?.addEventListener('click', () => {
-    dismissedForSession = true;
+    dismissedForUid = state.user?.uid || '__dismissed__';
     renderClaimBanner();
   });
 }
@@ -65,17 +65,21 @@ async function executeClaim(targetExtUid, { onToast, onConfirmClaim }) {
   renderClaimBanner();
 
   try {
-    const batch = writeBatch(db);
-    for (const jogoId of profile.jogoIds) {
-      batch.update(doc(db, 'jogos', jogoId), {
-        uid: state.user.uid,
-        userEmail: (state.user.email || '').slice(0, 160),
-        userPhoto: (state.user.photoURL || '').slice(0, 500),
-        updatedAt: serverTimestamp()
-      });
+    const chunkSize = 400;
+    for (let i = 0; i < profile.jogoIds.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      const slice = profile.jogoIds.slice(i, i + chunkSize);
+      for (const jogoId of slice) {
+        batch.update(doc(db, 'jogos', jogoId), {
+          uid: state.user.uid,
+          userEmail: (state.user.email || '').slice(0, 160),
+          userPhoto: (state.user.photoURL || '').slice(0, 500),
+          updatedAt: serverTimestamp()
+        });
+      }
+      await batch.commit();
     }
-    await batch.commit();
-    dismissedForSession = true;
+    dismissedForUid = state.user.uid;
     onToast(
       `${pluralize(profile.count, 'jogo')} de ${profile.userName} vinculados à sua conta Google!`,
       'success'
@@ -99,6 +103,8 @@ export function renderClaimBanner() {
   const banner = document.getElementById('claim-profile-banner');
   const titleEl = document.getElementById('claim-banner-title');
   const btnSuggested = document.getElementById('btn-claim-suggested');
+  const otherDetails = document.getElementById('claim-other-details');
+  const otherSummary = document.getElementById('claim-other-summary');
   const selectRow = document.getElementById('claim-select-row');
   const selectEl = document.getElementById('claim-profile-select');
   const btnSelected = document.getElementById('btn-claim-selected');
@@ -113,7 +119,8 @@ export function renderClaimBanner() {
 
   // Hide if user already has bets linked to their Google account, no unclaimed names exist, or dismissed
   const userAlreadyLinked = state.jogos.some((j) => j.uid === state.user.uid);
-  if (userAlreadyLinked || profiles.length === 0 || dismissedForSession) {
+  const dismissedByCurrentUser = dismissedForUid === state.user.uid;
+  if (userAlreadyLinked || profiles.length === 0 || dismissedByCurrentUser) {
     banner.classList.add('hidden');
     return;
   }
@@ -132,10 +139,19 @@ export function renderClaimBanner() {
     btnSuggested.textContent = isClaiming
       ? 'Vinculando...'
       : `Sim, sou ${suggested.userName}`;
+    if (otherSummary) otherSummary.textContent = 'Escolher outro nome da lista';
+    if (otherDetails) {
+      otherDetails.classList.remove('hidden');
+    }
   } else if (titleEl && btnSuggested) {
-    titleEl.textContent = 'Já tem apostas na lista? Vincule seu nome à conta Google.';
+    titleEl.textContent = 'Já tem apostas na lista? Vincule apenas se o nome abaixo for realmente seu.';
     btnSuggested.classList.add('hidden');
     delete btnSuggested.dataset.claimUid;
+    if (otherSummary) otherSummary.textContent = 'Selecionar meu nome na lista';
+    if (otherDetails) {
+      otherDetails.classList.remove('hidden');
+      otherDetails.open = true;
+    }
   }
 
   if (selectRow && selectEl && btnSelected) {
@@ -144,7 +160,7 @@ export function renderClaimBanner() {
     selectEl.appendChild(
       createEl('option', {
         attrs: { value: '' },
-        text: 'Escolher nome na lista...'
+        text: 'Escolher meu nome na lista...'
       })
     );
 
@@ -161,7 +177,7 @@ export function renderClaimBanner() {
     if (previousVal && profiles.some((p) => p.uid === previousVal)) {
       selectEl.value = previousVal;
     } else if (suggested) {
-      selectEl.value = suggested.uid;
+      selectEl.value = '';
     }
 
     btnSelected.disabled = isClaiming;

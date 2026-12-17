@@ -5,6 +5,7 @@ import {
   doc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import { db } from './firebase-config.js';
@@ -42,9 +43,19 @@ export function initJogos(onToast) {
   const form = document.getElementById('edit-jogo-form');
   const btnCancel = document.getElementById('btn-cancelar-edit-jogo');
 
-  btnCancel?.addEventListener('click', () => {
+  const closeEditModal = () => {
     editingJogo = null;
     modal?.classList.add('hidden');
+  };
+
+  btnCancel?.addEventListener('click', closeEditModal);
+  modal?.addEventListener('click', (event) => {
+    if (event.target === modal) closeEditModal();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && modal && !modal.classList.contains('hidden')) {
+      closeEditModal();
+    }
   });
 
   form?.addEventListener('submit', async (event) => {
@@ -120,6 +131,7 @@ function openEditJogoModal(jogo) {
   if (pagoCheckbox) pagoCheckbox.checked = Boolean(jogo.pago);
 
   modal?.classList.remove('hidden');
+  nomeInput?.focus();
 }
 
 /**
@@ -334,14 +346,18 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
                   btn.disabled = true;
                   btn.textContent = 'Confirmando...';
                   try {
-                    await Promise.all(
-                      group.pendingIds.map((id) =>
-                        updateDoc(doc(db, 'jogos', id), {
+                    const chunkSize = 400;
+                    for (let i = 0; i < group.pendingIds.length; i += chunkSize) {
+                      const batch = writeBatch(db);
+                      const slice = group.pendingIds.slice(i, i + chunkSize);
+                      for (const id of slice) {
+                        batch.update(doc(db, 'jogos', id), {
                           pago: true,
                           updatedAt: serverTimestamp()
-                        })
-                      )
-                    );
+                        });
+                      }
+                      await batch.commit();
+                    }
                     onToast(`Todos os jogos de ${group.userName} confirmados!`, 'success');
                   } catch {
                     onToast('Erro ao confirmar jogos em lote.', 'error');

@@ -1,0 +1,723 @@
+/**
+ * Pure utility helpers and XSS-safe DOM builders for Bolão Mega-Sena.
+ */
+
+/**
+ * Creates a DOM element safely using textContent (never innerHTML) to prevent XSS.
+ * @param {string} tag
+ * @param {object} [options]
+ * @returns {HTMLElement}
+ */
+export function createEl(tag, options = {}) {
+  const el = document.createElement(tag);
+  if (options.className) el.className = options.className;
+  if (options.text !== undefined && options.text !== null) el.textContent = String(options.text);
+  if (options.id) el.id = options.id;
+  if (options.type) el.type = options.type;
+  if (options.attrs) {
+    for (const [key, value] of Object.entries(options.attrs)) {
+      if (value !== undefined && value !== null) {
+        el.setAttribute(key, String(value));
+      }
+    }
+  }
+  if (options.dataset) {
+    for (const [key, value] of Object.entries(options.dataset)) {
+      if (value !== undefined && value !== null) {
+        el.dataset[key] = String(value);
+      }
+    }
+  }
+  if (options.children) {
+    for (const child of options.children) {
+      if (child) el.appendChild(child);
+    }
+  }
+  if (options.onClick) {
+    el.addEventListener('click', options.onClick);
+  }
+  return el;
+}
+
+/**
+ * Removes all child nodes from an element.
+ * @param {HTMLElement} el
+ */
+export function clearChildren(el) {
+  while (el.firstChild) {
+    el.removeChild(el.firstChild);
+  }
+}
+
+/**
+ * Pads a Mega-Sena number to 2 digits (e.g., 4 -> "04").
+ * @param {number|string} num
+ * @returns {string}
+ */
+export function formatDezena(num) {
+  return String(Number(num)).padStart(2, '0');
+}
+
+/**
+ * Returns a new ascending-sorted array of integer numbers.
+ * @param {Array<number|string>} dezenas
+ * @returns {number[]}
+ */
+export function sortDezenas(dezenas) {
+  return [...dezenas].map((n) => Number(n)).sort((a, b) => a - b);
+}
+
+/**
+ * Builds canonical unique key for duplicate detection (e.g. "05-14-23-34-48-59").
+ * @param {Array<number|string>} dezenas
+ * @returns {string}
+ */
+export function buildChaveUnica(dezenas) {
+  return sortDezenas(dezenas).map(formatDezena).join('-');
+}
+
+/**
+ * Formats a numeric value in Brazilian Real (R$).
+ * @param {number} value
+ * @returns {string}
+ */
+export function formatCurrencyBRL(value) {
+  const num = Number(value);
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL'
+  }).format(Number.isFinite(num) ? num : 0);
+}
+
+/**
+ * Formats a Date or Firestore Timestamp in pt-BR short date/time.
+ * @param {Date|object|string|null} value
+ * @returns {string}
+ */
+export function formatDateTimeBR(value) {
+  if (!value) return 'Agora';
+  const date = typeof value?.toDate === 'function' ? value.toDate() : new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Agora';
+  return new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short'
+  }).format(date);
+}
+
+/**
+ * Validates avatar photo URLs to permit only https:// origins.
+ * @param {string|null|undefined} url
+ * @returns {string|null}
+ */
+export function sanitizePhotoUrl(url) {
+  if (typeof url !== 'string' || !url.trim()) return null;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Copies text to clipboard with fallback for mobile browsers.
+ * @param {string} text
+ * @returns {Promise<boolean>}
+ */
+export async function copyToClipboard(text) {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(textarea);
+  return ok;
+}
+
+/**
+ * Generates `count` unique random numbers between 1 and 60 sorted ascending.
+ * @param {number} count
+ * @returns {number[]}
+ */
+export function generateSurpresinha(count) {
+  const target = Math.max(6, Math.min(20, Number(count) || 6));
+  const pool = Array.from({ length: 60 }, (_, idx) => idx + 1);
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return sortDezenas(pool.slice(0, target));
+}
+
+/**
+ * Counts matched numbers against official draw numbers.
+ * @param {number[]} jogoDezenas
+ * @param {number[]|null|undefined} resultadoDezenas
+ * @returns {number}
+ */
+export function countHits(jogoDezenas, resultadoDezenas) {
+  if (!Array.isArray(resultadoDezenas) || resultadoDezenas.length !== 6) return 0;
+  const hitSet = new Set(resultadoDezenas.map(Number));
+  return jogoDezenas.reduce((acc, n) => acc + (hitSet.has(Number(n)) ? 1 : 0), 0);
+}
+
+/**
+ * Returns properly pluralized count phrase (e.g. "1 jogo" / "2 jogos").
+ * @param {number} count
+ * @param {string} singular
+ * @param {string} [plural]
+ * @returns {string}
+ */
+export function pluralize(count, singular, plural = `${singular}s`) {
+  const n = Number(count) || 0;
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
+/**
+ * Returns semantic prize label and visual tier for a hit count.
+ * @param {number} hits
+ * @returns {{ label: string, tier: 'sena'|'quina'|'quadra'|'hit'|'none' }}
+ */
+export function getPrizeInfo(hits) {
+  if (hits >= 6) return { label: 'SENA (6)', tier: 'sena' };
+  if (hits === 5) return { label: 'QUINA (5)', tier: 'quina' };
+  if (hits === 4) return { label: 'QUADRA (4)', tier: 'quadra' };
+  if (hits > 0) return { label: pluralize(hits, 'acerto'), tier: 'hit' };
+  return { label: '0 acertos', tier: 'none' };
+}
+
+/**
+ * Extracts user initials when profile photo is absent.
+ * @param {string} name
+ * @returns {string}
+ */
+export function getInitials(name) {
+  const parts = String(name || 'P').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'P';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+/**
+ * Computes easy-to-read summary metrics and ranked list for the Resultados page.
+ * @param {Array<object>} jogos
+ * @param {number[]|null|undefined} resultadoDezenas
+ * @param {string|null|undefined} currentUid
+ * @returns {{
+ *   totalJogos: number,
+ *   senaCount: number,
+ *   quinaCount: number,
+ *   quadraCount: number,
+ *   bestHits: number,
+ *   myGamesCount: number,
+ *   myBestHits: number,
+ *   ranked: Array<object>
+ * }}
+ */
+export function summarizeResultados(jogos, resultadoDezenas, currentUid) {
+  const hasResult = Array.isArray(resultadoDezenas) && resultadoDezenas.length === 6;
+  let senaCount = 0;
+  let quinaCount = 0;
+  let quadraCount = 0;
+  let bestHits = 0;
+  let myGamesCount = 0;
+  let myBestHits = 0;
+
+  const enriched = (jogos || []).map((jogo) => {
+    const hits = hasResult ? countHits(jogo.dezenas || [], resultadoDezenas) : 0;
+    const isMine = Boolean(currentUid && jogo.uid === currentUid);
+
+    if (hasResult) {
+      if (hits >= 6) senaCount += 1;
+      else if (hits === 5) quinaCount += 1;
+      else if (hits === 4) quadraCount += 1;
+      if (hits > bestHits) bestHits = hits;
+    }
+
+    if (isMine) {
+      myGamesCount += 1;
+      if (hasResult && hits > myBestHits) myBestHits = hits;
+    }
+
+    return { ...jogo, hits, isMine };
+  });
+
+  const ranked = [...enriched].sort((a, b) => {
+    if (b.hits !== a.hits) return b.hits - a.hits;
+    if (Boolean(b.pago) !== Boolean(a.pago)) return Number(Boolean(b.pago)) - Number(Boolean(a.pago));
+    return String(a.userName || '').localeCompare(String(b.userName || ''), 'pt-BR');
+  });
+
+  return {
+    totalJogos: enriched.length,
+    senaCount,
+    quinaCount,
+    quadraCount,
+    bestHits,
+    myGamesCount,
+    myBestHits,
+    ranked
+  };
+}
+
+/**
+ * Aggregates financial and participant metrics for the Admin Dashboard.
+ * @param {Array<object>} jogos
+ * @param {number} valorCota
+ * @returns {{
+ *   totalJogos: number,
+ *   pagosCount: number,
+ *   pendentesCount: number,
+ *   valorArrecadado: number,
+ *   valorPendente: number,
+ *   valorTotal: number,
+ *   participantesCount: number,
+ *   repetidosCount: number,
+ *   participantes: Array<object>
+ * }}
+ */
+export function summarizeDashboard(jogos, valorCota) {
+  const cota = Number(valorCota) || 0;
+  const freqMap = new Map();
+  const byUser = new Map();
+
+  let pagosCount = 0;
+  let pendentesCount = 0;
+
+  for (const jogo of jogos || []) {
+    const isPaid = Boolean(jogo.pago);
+    if (isPaid) pagosCount += 1;
+    else pendentesCount += 1;
+
+    if (jogo.chaveUnica) {
+      freqMap.set(jogo.chaveUnica, (freqMap.get(jogo.chaveUnica) || 0) + 1);
+    }
+
+    const uid = jogo.uid || 'sem-uid';
+    if (!byUser.has(uid)) {
+      byUser.set(uid, {
+        uid,
+        userName: jogo.userName || 'Participante',
+        userEmail: jogo.userEmail || '',
+        userPhoto: jogo.userPhoto || '',
+        totalJogos: 0,
+        pagosCount: 0,
+        pendentesCount: 0,
+        valorPago: 0,
+        valorPendente: 0,
+        pendingIds: [],
+        jogos: []
+      });
+    }
+
+    const entry = byUser.get(uid);
+    entry.totalJogos += 1;
+    entry.jogos.push(jogo);
+    if (isPaid) {
+      entry.pagosCount += 1;
+      entry.valorPago += cota;
+    } else {
+      entry.pendentesCount += 1;
+      entry.valorPendente += cota;
+      if (jogo.id) entry.pendingIds.push(jogo.id);
+    }
+  }
+
+  let repetidosCount = 0;
+  for (const jogo of jogos || []) {
+    if ((freqMap.get(jogo.chaveUnica) || 0) > 1) {
+      repetidosCount += 1;
+    }
+  }
+
+  const participantes = [...byUser.values()].sort((a, b) => {
+    if (b.pendentesCount !== a.pendentesCount) return b.pendentesCount - a.pendentesCount;
+    return String(a.userName).localeCompare(String(b.userName), 'pt-BR');
+  });
+
+  return {
+    totalJogos: (jogos || []).length,
+    pagosCount,
+    pendentesCount,
+    valorArrecadado: pagosCount * cota,
+    valorPendente: pendentesCount * cota,
+    valorTotal: ((jogos || []).length) * cota,
+    participantesCount: participantes.length,
+    repetidosCount,
+    participantes
+  };
+}
+
+/**
+ * Generates a deterministic ASCII slug UID for imported external participants.
+ * @param {string} name
+ * @returns {string}
+ */
+export function slugifyParticipantId(name) {
+  const clean = String(name || 'participante')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `ext-${clean || 'participante'}`.slice(0, 100);
+}
+
+/**
+ * Parses a raw string of lottery numbers separated by spaces, pipes, dots, commas, or hyphens.
+ * @param {string} raw
+ * @param {number} [expectedCount=6]
+ * @returns {{ dezenas: number[], valid: boolean, reason: string }}
+ */
+export function parseDezenasInput(raw, expectedCount = 6) {
+  const tokens = String(raw || '').match(/\d+/g) || [];
+  const nums = tokens.map(Number);
+  const validRange = nums.filter((n) => Number.isInteger(n) && n >= 1 && n <= 60);
+
+  if (validRange.length !== nums.length) {
+    return { dezenas: [], valid: false, reason: 'Contém número fora de 01 a 60' };
+  }
+  const unique = new Set(validRange);
+  if (unique.size !== validRange.length) {
+    return { dezenas: sortDezenas([...unique]), valid: false, reason: 'Dezenas repetidas no mesmo jogo' };
+  }
+  if (unique.size !== expectedCount) {
+    return {
+      dezenas: sortDezenas([...unique]),
+      valid: false,
+      reason: `Esperado ${expectedCount} dezenas (encontrado ${unique.size})`
+    };
+  }
+  return { dezenas: sortDezenas([...unique]), valid: true, reason: 'Válido' };
+}
+
+/**
+ * Parses multi-line text / OCR output / CSV rows into structured bet drafts.
+ * Supports formats like:
+ *   "IVANA; 05 10 28 33 37 53; PG"
+ *   "CECOM | ERANTEUMA | 03 12 13 58 59 60 | 04 06 12 34 38 57 | PG"
+ * @param {string} rawText
+ * @param {number} [expectedCount=6]
+ * @returns {Array<{ userName: string, celula: string, pago: boolean, dezenasText: string }>}
+ */
+export function parseBulkBetLines(rawText, expectedCount = 6) {
+  const rows = [];
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  for (const line of lines) {
+    const isPaid = /\b(pg|pago)\b/i.test(line);
+    const cleaned = line.replace(/\b(pg|pago)\b/gi, ' ').trim();
+
+    // If semicolon-separated (e.g. "IVANA; 05 10 28 33 37 53; PG" or "CEDEA; IVANA; ...")
+    if (cleaned.includes(';')) {
+      const parts = cleaned
+        .split(';')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const numericParts = parts.filter((p) => (p.match(/\d+/g) || []).length >= expectedCount);
+      const textParts = parts.filter((p) => (p.match(/\d+/g) || []).length < expectedCount);
+      const userName = textParts[textParts.length - 1] || 'Participante';
+      const celula = textParts.length > 1 ? textParts[0] : '';
+      for (const np of numericParts) {
+        rows.push({
+          userName,
+          celula,
+          pago: isPaid,
+          dezenasText: np
+        });
+      }
+      continue;
+    }
+
+    // Free-form or OCR line: leading text name followed by N*expectedCount numbers
+    const firstDigitIdx = cleaned.search(/\d/);
+    if (firstDigitIdx <= 0) continue;
+    const labelPart = cleaned
+      .slice(0, firstDigitIdx)
+      .replace(/[|:,.-]+$/g, '')
+      .trim();
+    const numTokens = cleaned.slice(firstDigitIdx).match(/\d+/g) || [];
+    if (!labelPart || numTokens.length < expectedCount) continue;
+
+    // Split labelPart if it has cell + name separated by | or space
+    const labelTokens = labelPart.split(/[|]+/).map((t) => t.trim()).filter(Boolean);
+    const userName = labelTokens[labelTokens.length - 1] || labelPart;
+    const celula = labelTokens.length > 1 ? labelTokens[0] : '';
+
+    for (let i = 0; i + expectedCount <= numTokens.length; i += expectedCount) {
+      const chunk = numTokens.slice(i, i + expectedCount).join(' ');
+      rows.push({
+        userName,
+        celula,
+        pago: isPaid,
+        dezenasText: chunk
+      });
+    }
+  }
+
+  return rows;
+}
+
+/**
+ * Resolves whether an email has root or dynamic admin permission.
+ * @param {string|null|undefined} email
+ * @param {string[]} rootEmails
+ * @param {string[]|null|undefined} dynamicEmails
+ * @returns {{ isAdmin: boolean, isRootAdmin: boolean }}
+ */
+export function resolveAdminRole(email, rootEmails, dynamicEmails) {
+  if (!email) return { isAdmin: false, isRootAdmin: false };
+  const normalized = String(email).trim().toLowerCase();
+  const roots = (rootEmails || []).map((e) => String(e).trim().toLowerCase());
+  const isRootAdmin = roots.includes(normalized);
+  if (isRootAdmin) return { isAdmin: true, isRootAdmin: true };
+
+  const extras = Array.isArray(dynamicEmails)
+    ? dynamicEmails.map((e) => String(e).trim().toLowerCase())
+    : [];
+  return { isAdmin: extras.includes(normalized), isRootAdmin: false };
+}
+
+/**
+ * Groups filtered bets by participant (person), computing counts, hits, and payment totals.
+ * @param {Array<object>} jogos
+ * @param {number} valorCota
+ * @param {number[]|null|undefined} resultadoDezenas
+ * @param {string|null|undefined} currentUid
+ * @returns {Array<{
+ *   uid: string,
+ *   userName: string,
+ *   userPhoto: string,
+ *   celula: string,
+ *   isOwner: boolean,
+ *   totalJogos: number,
+ *   pagosCount: number,
+ *   pendentesCount: number,
+ *   totalValor: number,
+ *   bestHits: number,
+ *   pendingIds: string[],
+ *   jogos: Array<object>
+ * }>}
+ */
+export function groupJogosByPerson(jogos, valorCota, resultadoDezenas, currentUid) {
+  const cota = Number(valorCota) || 0;
+  const hasResult = Array.isArray(resultadoDezenas) && resultadoDezenas.length === 6;
+  const groupsMap = new Map();
+
+  for (const jogo of jogos || []) {
+    const uid = jogo.uid || `nome-${slugifyParticipantId(jogo.userName)}`;
+    const hits = hasResult ? countHits(jogo.dezenas || [], resultadoDezenas) : 0;
+
+    if (!groupsMap.has(uid)) {
+      groupsMap.set(uid, {
+        uid,
+        userName: jogo.userName || 'Participante',
+        userPhoto: jogo.userPhoto || '',
+        celula: jogo.celula || '',
+        isOwner: Boolean(currentUid && uid === currentUid),
+        totalJogos: 0,
+        pagosCount: 0,
+        pendentesCount: 0,
+        totalValor: 0,
+        bestHits: 0,
+        pendingIds: [],
+        jogos: []
+      });
+    }
+
+    const group = groupsMap.get(uid);
+    if (!group.celula && jogo.celula) group.celula = jogo.celula;
+    if (!group.userPhoto && jogo.userPhoto) group.userPhoto = jogo.userPhoto;
+
+    group.totalJogos += 1;
+    group.totalValor += cota;
+    if (jogo.pago) {
+      group.pagosCount += 1;
+    } else {
+      group.pendentesCount += 1;
+      if (jogo.id) group.pendingIds.push(jogo.id);
+    }
+    if (hasResult && hits > group.bestHits) {
+      group.bestHits = hits;
+    }
+    group.jogos.push({ ...jogo, hits });
+  }
+
+  const groups = [...groupsMap.values()];
+  groups.sort((a, b) => {
+    if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
+    if (hasResult && b.bestHits !== a.bestHits) return b.bestHits - a.bestHits;
+    return String(a.userName).localeCompare(String(b.userName), 'pt-BR');
+  });
+
+  if (hasResult) {
+    for (const group of groups) {
+      group.jogos.sort((a, b) => b.hits - a.hits);
+    }
+  }
+
+  return groups;
+}
+
+/**
+ * Normalizes a name string for accent-insensitive comparison.
+ * @param {string} str
+ * @returns {string}
+ */
+export function normalizeNameToken(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Collapses repeated letters so phonetic variants like Rayanne / Rayane match.
+ * @param {string} str
+ * @returns {string}
+ */
+export function normalizeFuzzyToken(str) {
+  return normalizeNameToken(str).replace(/([a-z])\1+/g, '$1');
+}
+
+/**
+ * Lists unclaimed imported participant profiles (`uid` starting with `ext-`)
+ * and ranks any likely match against the signed-in user's Google name/email.
+ * @param {Array<object>} jogos
+ * @param {string|null|undefined} displayName
+ * @param {string|null|undefined} email
+ * @returns {{
+ *   profiles: Array<{ uid: string, userName: string, celula: string, count: number, jogoIds: string[], isSuggested: boolean }>,
+ *   suggested: { uid: string, userName: string, celula: string, count: number, jogoIds: string[], isSuggested: boolean }|null
+ * }}
+ */
+export function findUnclaimedProfiles(jogos, displayName, email) {
+  const byUid = new Map();
+
+  for (const jogo of jogos || []) {
+    if (typeof jogo.uid !== 'string' || !jogo.uid.startsWith('ext-')) continue;
+    if (!byUid.has(jogo.uid)) {
+      byUid.set(jogo.uid, {
+        uid: jogo.uid,
+        userName: jogo.userName || 'Participante',
+        celula: jogo.celula || '',
+        count: 0,
+        jogoIds: [],
+        isSuggested: false
+      });
+    }
+    const entry = byUid.get(jogo.uid);
+    entry.count += 1;
+    if (jogo.id) entry.jogoIds.push(jogo.id);
+    if (!entry.celula && jogo.celula) entry.celula = jogo.celula;
+  }
+
+  const nameTokens = normalizeFuzzyToken(displayName).split(/\s+/).filter((t) => t.length >= 3);
+  const emailLocal = normalizeFuzzyToken(String(email || '').split('@')[0]);
+
+  let suggested = null;
+  const profiles = [...byUid.values()].map((profile) => {
+    const target = normalizeFuzzyToken(profile.userName);
+    const targetTokens = target.split(/\s+/).filter((t) => t.length >= 3);
+    const matchesDisplay =
+      nameTokens.length > 0 &&
+      targetTokens.some((tt) => nameTokens.some((nt) => nt === tt || nt.startsWith(tt) || tt.startsWith(nt)));
+    const matchesEmail =
+      emailLocal.length >= 3 &&
+      targetTokens.some((tt) => emailLocal.includes(tt));
+
+    const isSuggested = matchesDisplay || matchesEmail;
+    const item = { ...profile, isSuggested };
+    if (isSuggested && !suggested) {
+      suggested = item;
+    }
+    return item;
+  });
+
+  profiles.sort((a, b) => {
+    if (a.isSuggested !== b.isSuggested) return a.isSuggested ? -1 : 1;
+    return String(a.userName).localeCompare(String(b.userName), 'pt-BR');
+  });
+
+  return { profiles, suggested };
+}
+
+/**
+ * Compares the confirmed participant roster against registered games.
+ * Handles exact names (e.g. "Maria" vs "Maria Linhares") and phonetic variants ("Rayane" / "Rayanne").
+ * @param {Array<object>} jogos
+ * @param {string[]} confirmedNames
+ * @returns {{
+ *   totalConfirmados: number,
+ *   jaApostaramCount: number,
+ *   faltamCount: number,
+ *   items: Array<{ name: string, slugUid: string, betCount: number, paidCount: number, hasBet: boolean }>
+ * }}
+ */
+export function computeParticipationRoster(jogos, confirmedNames) {
+  const byExact = new Map();
+  const byFuzzy = new Map();
+
+  for (const jogo of jogos || []) {
+    const exact = normalizeNameToken(jogo.userName);
+    const fuzzy = normalizeFuzzyToken(jogo.userName);
+    if (!exact) continue;
+
+    if (!byExact.has(exact)) byExact.set(exact, { betCount: 0, paidCount: 0 });
+    const eStat = byExact.get(exact);
+    eStat.betCount += 1;
+    if (jogo.pago) eStat.paidCount += 1;
+
+    if (fuzzy) {
+      if (!byFuzzy.has(fuzzy)) byFuzzy.set(fuzzy, { betCount: 0, paidCount: 0 });
+      const fStat = byFuzzy.get(fuzzy);
+      fStat.betCount += 1;
+      if (jogo.pago) fStat.paidCount += 1;
+    }
+  }
+
+  const items = (confirmedNames || []).map((name) => {
+    const exact = normalizeNameToken(name);
+    const fuzzy = normalizeFuzzyToken(name);
+    const match = byExact.get(exact) || byFuzzy.get(fuzzy) || { betCount: 0, paidCount: 0 };
+
+    return {
+      name,
+      slugUid: slugifyParticipantId(name),
+      betCount: match.betCount,
+      paidCount: match.paidCount,
+      hasBet: match.betCount > 0
+    };
+  });
+
+  const jaApostaramCount = items.filter((i) => i.hasBet).length;
+  return {
+    totalConfirmados: items.length,
+    jaApostaramCount,
+    faltamCount: items.length - jaApostaramCount,
+    items
+  };
+}

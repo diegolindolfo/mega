@@ -1,0 +1,465 @@
+/**
+ * Main SPA entry point orchestrating Auth, Store, Cartela, Jogos, Resultados, Admin Dashboard, and Print views.
+ */
+import { initAuthObserver, loginWithGoogle, logoutUser } from './auth.js';
+import { initCartela, renderCartela } from './cartela.js';
+import { initClaimProfile, renderClaimBanner } from './claim.js';
+import { initJogos, renderJogos } from './jogos.js';
+import { initResultadosPage, renderResultadosPage } from './resultados-page.js';
+import { initAdmin, renderAdmin } from './admin.js';
+import { initPdfImport, renderPdfImportReview } from './pdf-import.js';
+import { initPrintMode, renderPrintSheet } from './print.js';
+import { setActiveView, state, subscribeState } from './store.js';
+import {
+  clearChildren,
+  copyToClipboard,
+  createEl,
+  formatCurrencyBRL,
+  formatDezena,
+  getInitials,
+  pluralize,
+  sanitizePhotoUrl
+} from './utils.js';
+
+const PIX_SESSION_KEY = 'bolao_pix_expanded';
+let pixExpanded = false;
+try {
+  pixExpanded = window.sessionStorage.getItem(PIX_SESSION_KEY) === '1';
+} catch {
+  pixExpanded = false;
+}
+
+/**
+ * Displays a non-blocking toast notification.
+ * @param {string} message
+ * @param {'success'|'error'|'warning'|'info'} [type]
+ */
+export function showToast(message, type = 'info') {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+
+  const palette = {
+    success: 'bg-emerald-900 text-white border-emerald-700',
+    error: 'bg-red-900 text-white border-red-700',
+    warning: 'bg-amber-900 text-white border-amber-700',
+    info: 'bg-gray-900 text-white border-gray-700'
+  };
+
+  const toast = createEl('div', {
+    className: `px-4 py-3 rounded-xl border shadow-lg type-sm font-medium max-w-sm btn-transition ${
+      palette[type] || palette.info
+    }`,
+    text: message,
+    attrs: { role: 'status', 'aria-live': 'polite' }
+  });
+
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    setTimeout(() => toast.remove(), 180);
+  }, 3600);
+}
+
+/**
+ * Opens an accessible confirmation dialog and resolves true/false.
+ * @param {{ title: string, message: string, confirmLabel?: string, danger?: boolean }} opts
+ * @returns {Promise<boolean>}
+ */
+function openConfirmDialog({ title, message, confirmLabel = 'Confirmar', danger = false }) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('confirm-modal');
+    const titleEl = document.getElementById('confirm-modal-title');
+    const msgEl = document.getElementById('confirm-modal-message');
+    const btnConfirm = document.getElementById('confirm-modal-ok');
+    const btnCancel = document.getElementById('confirm-modal-cancel');
+
+    if (!modal || !titleEl || !msgEl || !btnConfirm || !btnCancel) {
+      resolve(false);
+      return;
+    }
+
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    btnConfirm.textContent = confirmLabel;
+    btnConfirm.className = danger
+      ? 'btn-transition touch-target px-4 py-2.5 rounded-lg bg-red-700 hover:bg-red-800 text-white font-semibold type-sm cursor-pointer'
+      : 'btn-transition touch-target px-4 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-sm cursor-pointer';
+
+    const cleanup = (result) => {
+      modal.classList.add('hidden');
+      btnConfirm.removeEventListener('click', onOk);
+      btnCancel.removeEventListener('click', onCancel);
+      resolve(result);
+    };
+
+    const onOk = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+
+    btnConfirm.addEventListener('click', onOk);
+    btnCancel.addEventListener('click', onCancel);
+    modal.classList.remove('hidden');
+  });
+}
+
+function renderShell() {
+  const loadingScreen = document.getElementById('loading-screen');
+  const loginScreen = document.getElementById('login-screen');
+  const appShell = document.getElementById('app-shell');
+
+  if (state.loadingAuth) {
+    loadingScreen?.classList.remove('hidden');
+    loginScreen?.classList.add('hidden');
+    appShell?.classList.add('hidden');
+    return;
+  }
+
+  loadingScreen?.classList.add('hidden');
+
+  if (!state.user) {
+    loginScreen?.classList.remove('hidden');
+    appShell?.classList.add('hidden');
+    return;
+  }
+
+  loginScreen?.classList.add('hidden');
+  appShell?.classList.remove('hidden');
+
+  renderHeader();
+  renderNavigation();
+  renderPixBar();
+
+  const viewApostas = document.getElementById('view-apostas');
+  const viewResultados = document.getElementById('view-resultados');
+  const viewAdmin = document.getElementById('view-admin');
+  const viewPrint = document.getElementById('view-print');
+
+  viewApostas?.classList.toggle('hidden', state.activeView !== 'apostas');
+  viewResultados?.classList.toggle('hidden', state.activeView !== 'resultados');
+  viewAdmin?.classList.toggle('hidden', state.activeView !== 'admin' || !state.isAdmin);
+  viewPrint?.classList.toggle('hidden', state.activeView !== 'print' || !state.isAdmin);
+
+  // Mobile/Tablet sub-tab toggling inside Apostas (Desktop lg: keeps both side-by-side)
+  const panelCartela = document.getElementById('panel-cartela');
+  const panelJogos = document.getElementById('panel-jogos');
+  if (panelCartela && panelJogos) {
+    const showCartelaMobile = state.mobileApostasTab === 'cartela';
+    panelCartela.classList.toggle('hidden', !showCartelaMobile);
+    panelCartela.classList.add('lg:block');
+    panelJogos.classList.toggle('hidden', showCartelaMobile);
+    panelJogos.classList.add('lg:block');
+  }
+
+  renderCartela();
+  renderClaimBanner();
+  renderJogos({
+    onToast: showToast,
+    onConfirmDelete: (jogo) =>
+      openConfirmDialog({
+        title: 'Excluir jogo',
+        message: `Deseja excluir a aposta (${(jogo.dezenas || []).map(formatDezena).join(' - ')}) de ${
+          jogo.userName || 'participante'
+        }?`,
+        confirmLabel: 'Excluir jogo',
+        danger: true
+      }),
+    onConfirmBatchPay: (group) =>
+      openConfirmDialog({
+        title: `Confirmar pagamentos de ${group.userName}`,
+        message: `Confirmar pagamento de ${pluralize(group.pendentesCount, 'jogo')} (${formatCurrencyBRL(
+          group.pendentesCount * (Number(state.config.valorCota) || 0)
+        )})?`,
+        confirmLabel: `Confirmar ${pluralize(group.pendentesCount, 'jogo')}`
+      })
+  });
+  renderResultadosPage();
+
+  if (state.isAdmin) {
+    renderAdmin(false, showToast);
+    renderPdfImportReview(showToast);
+    renderPrintSheet();
+  }
+}
+
+function renderHeader() {
+  const titleEl = document.getElementById('header-bolao-title');
+  const subtitleEl = document.getElementById('header-bolao-meta');
+  const statusEl = document.getElementById('header-status-pill');
+  const userContainer = document.getElementById('header-user-info');
+
+  if (titleEl) {
+    titleEl.textContent = state.config.titulo || 'Mega da Virada 2026';
+  }
+  if (subtitleEl) {
+    const drawSuffix =
+      Number(state.config.concurso) === 3100
+        ? ' · 01/01 às 11h'
+        : '';
+    subtitleEl.textContent = `Concurso ${state.config.concurso}${drawSuffix}`;
+  }
+  if (statusEl) {
+    const aberto = Boolean(state.config.aberto);
+    statusEl.textContent = aberto ? 'Aberto' : 'Fechado';
+    statusEl.className = aberto
+      ? 'inline-flex items-center px-2.5 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 type-sm font-semibold'
+      : 'inline-flex items-center px-2.5 py-0.5 rounded-md border border-red-200 bg-red-50 text-red-800 type-sm font-semibold';
+  }
+
+  if (userContainer && state.user) {
+    clearChildren(userContainer);
+    const safePhoto = sanitizePhotoUrl(state.user.photoURL);
+    const avatar = safePhoto
+      ? createEl('img', {
+          className: 'w-8 h-8 rounded-full object-cover border border-[var(--border-subtle)]',
+          attrs: {
+            src: safePhoto,
+            alt: state.user.displayName || 'Usuário',
+            referrerpolicy: 'no-referrer'
+          }
+        })
+      : createEl('div', {
+          className:
+            'w-8 h-8 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold type-sm flex items-center justify-center border border-[var(--border-subtle)]',
+          text: getInitials(state.user.displayName || state.user.email)
+        });
+
+    const userText = createEl('div', {
+      className: 'hidden xl:block text-right min-w-0',
+      children: [
+        createEl('p', {
+          className: 'type-sm font-semibold text-[var(--text-primary)] truncate max-w-[10rem]',
+          text: state.user.displayName || 'Participante'
+        }),
+        createEl('p', {
+          className: 'type-sm text-[var(--text-muted)] truncate max-w-[10rem]',
+          text: state.isAdmin ? 'Administrador' : 'Participante'
+        })
+      ]
+    });
+
+    userContainer.appendChild(userText);
+    userContainer.appendChild(avatar);
+  }
+}
+
+function renderNavigation() {
+  const nav = document.getElementById('main-nav');
+  if (nav) {
+    nav.querySelectorAll('button[data-view]').forEach((btn) => {
+      const view = btn.dataset.view;
+      const adminOnly = view === 'admin' || view === 'print';
+      btn.classList.toggle('hidden', adminOnly && !state.isAdmin);
+      btn.setAttribute('aria-selected', state.activeView === view ? 'true' : 'false');
+    });
+  }
+
+  const tabletNav = document.getElementById('tablet-apostas-switch');
+  if (tabletNav) {
+    tabletNav.querySelectorAll('button[data-mobile-tab]').forEach((btn) => {
+      btn.setAttribute(
+        'aria-selected',
+        state.mobileApostasTab === btn.dataset.mobileTab ? 'true' : 'false'
+      );
+    });
+  }
+
+  const mobileNav = document.getElementById('mobile-nav');
+  const mobileJogosBadge = document.getElementById('mobile-nav-jogos-badge');
+  if (mobileJogosBadge) {
+    mobileJogosBadge.textContent = String(state.jogos.length);
+    mobileJogosBadge.classList.toggle('hidden', state.jogos.length === 0);
+  }
+  if (mobileNav) {
+    mobileNav.querySelectorAll('button[data-view]').forEach((btn) => {
+      const view = btn.dataset.view;
+      const mobileTab = btn.dataset.mobileTab;
+      const adminOnly = view === 'admin' || view === 'print';
+      btn.classList.toggle('hidden', adminOnly && !state.isAdmin);
+
+      let selected = state.activeView === view;
+      if (view === 'apostas' && mobileTab) {
+        selected = state.activeView === 'apostas' && state.mobileApostasTab === mobileTab;
+      }
+      btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+  }
+}
+
+function renderPixBar() {
+  const chaveEl = document.getElementById('pix-chave');
+  const titularEl = document.getElementById('pix-titular');
+  const minhaCotaEl = document.getElementById('pix-minha-cota');
+  const btnCopy = document.getElementById('btn-copy-pix');
+  const pixBody = document.getElementById('pix-card-body');
+  const btnTogglePix = document.getElementById('btn-toggle-pix');
+  const pixCompactLabel = document.getElementById('pix-compact-label');
+  const chevron = document.getElementById('pix-toggle-chevron');
+
+  if (chaveEl) {
+    chaveEl.textContent = state.config.chavePix || 'Chave não configurada';
+  }
+  if (titularEl) {
+    const parts = [state.config.pixTitular, state.config.pixBanco].filter(Boolean);
+    titularEl.textContent = parts.join(' · ');
+    titularEl.classList.toggle('hidden', parts.length === 0);
+  }
+
+  if (state.user) {
+    const myGames = state.jogos.filter((j) => j.uid === state.user.uid);
+    const myPending = myGames.filter((j) => !j.pago).length;
+
+    if (minhaCotaEl) {
+      if (myGames.length === 0) {
+        minhaCotaEl.classList.add('hidden');
+        minhaCotaEl.textContent = '';
+      } else {
+        minhaCotaEl.classList.remove('hidden');
+        minhaCotaEl.textContent =
+          myPending === 0
+            ? `${pluralize(myGames.length, 'jogo')} · tudo pago`
+            : `${pluralize(myGames.length, 'jogo')} · ${pluralize(myPending, 'pendente')}`;
+      }
+    }
+
+    if (pixCompactLabel) {
+      pixCompactLabel.textContent =
+        myPending > 0
+          ? `Pix · ${pluralize(myPending, 'pendente')}`
+          : 'Pix';
+    }
+  }
+
+  if (pixBody) {
+    pixBody.classList.toggle('hidden', !pixExpanded);
+  }
+  if (btnTogglePix) {
+    btnTogglePix.setAttribute('aria-expanded', pixExpanded ? 'true' : 'false');
+  }
+  if (chevron) {
+    chevron.textContent = pixExpanded ? '▴' : '▾';
+  }
+  if (btnCopy) {
+    btnCopy.disabled = !state.config.chavePix;
+  }
+}
+
+function bindGlobalEvents() {
+  const btnLogin = document.getElementById('btn-google-login');
+  const loginError = document.getElementById('login-error');
+
+  btnLogin?.addEventListener('click', async () => {
+    btnLogin.disabled = true;
+    loginError?.classList.add('hidden');
+    try {
+      await loginWithGoogle();
+    } catch (err) {
+      if (loginError) {
+        loginError.textContent = err?.message || 'Falha ao autenticar.';
+        loginError.classList.remove('hidden');
+      }
+    } finally {
+      btnLogin.disabled = false;
+    }
+  });
+
+  document.getElementById('btn-logout')?.addEventListener('click', async () => {
+    try {
+      await logoutUser();
+    } catch {
+      showToast('Erro ao sair da conta.', 'error');
+    }
+  });
+
+  document.getElementById('main-nav')?.addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-view]');
+    if (!btn) return;
+    setActiveView(btn.dataset.view);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  document.getElementById('mobile-nav')?.addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-view]');
+    if (!btn) return;
+    setActiveView(btn.dataset.view, btn.dataset.mobileTab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  document.getElementById('tablet-apostas-switch')?.addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-mobile-tab]');
+    if (!btn) return;
+    setActiveView('apostas', btn.dataset.mobileTab);
+  });
+
+  document.getElementById('btn-copy-pix')?.addEventListener('click', async () => {
+    const ok = await copyToClipboard(state.config.chavePix);
+    if (ok) {
+      showToast('Chave Pix copiada para a área de transferência!', 'success');
+    } else {
+      showToast('Não foi possível copiar automaticamente.', 'warning');
+    }
+  });
+
+  document.getElementById('btn-toggle-pix')?.addEventListener('click', () => {
+    pixExpanded = !pixExpanded;
+    try {
+      window.sessionStorage.setItem(PIX_SESSION_KEY, pixExpanded ? '1' : '0');
+    } catch {
+      // Ignore storage errors in private contexts
+    }
+    renderPixBar();
+  });
+}
+
+function bootstrap() {
+  bindGlobalEvents();
+  initCartela({
+    onToast: showToast,
+    onConfirmDuplicate: (duplicateMatch, sorted) =>
+      openConfirmDialog({
+        title: 'Jogo repetido detectado',
+        message: `A combinação (${sorted.map(formatDezena).join(' - ')}) já foi registrada por ${
+          duplicateMatch.userName || 'outro participante'
+        }. Deseja registrar mesmo assim?`,
+        confirmLabel: 'Registrar mesmo assim'
+      })
+  });
+  initJogos(showToast);
+  initClaimProfile({
+    onToast: showToast,
+    onConfirmClaim: (profile) =>
+      openConfirmDialog({
+        title: `Vincular jogos de ${profile.userName}`,
+        message: `Confirmar que os ${pluralize(profile.count, 'jogo')} registrados como ${profile.userName} pertencem à sua conta Google (${
+          state.user?.email || ''
+        })?`,
+        confirmLabel: 'Sim, vincular à minha conta'
+      })
+  });
+  initResultadosPage();
+  initAdmin({
+    onToast: showToast,
+    onConfirmToggleAberto: (nextAberto) =>
+      openConfirmDialog({
+        title: nextAberto ? 'Reabrir apostas?' : 'Fechar apostas agora?',
+        message: nextAberto
+          ? 'Participantes voltarão a poder criar e excluir jogos não pagos.'
+          : 'Não será possível apostar ou excluir jogos depois de fechar o bolão.',
+        confirmLabel: nextAberto ? 'Reabrir apostas' : 'Fechar apostas',
+        danger: !nextAberto
+      }),
+    onConfirmBatchPay: (participant) =>
+      openConfirmDialog({
+        title: `Confirmar pagamentos de ${participant.userName}`,
+        message: `Confirmar pagamento de ${pluralize(participant.pendentesCount, 'jogo')} (${formatCurrencyBRL(
+          participant.valorPendente
+        )})?`,
+        confirmLabel: `Confirmar ${pluralize(participant.pendentesCount, 'jogo')}`
+      })
+  });
+  initPdfImport({ onToast: showToast });
+  initPrintMode();
+
+  subscribeState(renderShell);
+  initAuthObserver((message) => showToast(message, 'error'));
+}
+
+bootstrap();

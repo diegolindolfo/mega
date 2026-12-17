@@ -1,0 +1,140 @@
+/* Print & A4 Sheet Preview Styles (RF-06) */
+
+.print-sheet {
+  background-color: #FFFFFF;
+  color: #000000;
+  border: 1px solid #DCE4DE;
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+}
+
+.print-sheet-header {
+  border-bottom: 2px solid #111827;
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.print-grid {
+  display: grid;
+  gap: 0.5rem 1.25rem;
+}
+
+.print-grid.print-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.print-grid.print-cols-1 {
+  grid-template-columns: 1fr;
+}
+
+.print-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4375rem 0.25rem;
+  border-bottom: 1px dashed #CBD5E1;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.print-checkbox {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  border: 1.75px solid #000000;
+  display: inline-block;
+  background: #FFFFFF;
+}
+
+.print-seq {
+  font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-weight: 700;
+  font-size: 0.8125rem;
+  color: #334155;
+  min-width: 2.25rem;
+}
+
+.print-dezenas {
+  font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #000000;
+}
+
+.print-cols-2 .print-dezenas {
+  font-size: 0.9375rem;
+}
+
+.print-cols-1 .print-dezenas {
+  font-size: 1.1875rem;
+  letter-spacing: 0.08em;
+}
+
+.print-repetido {
+  font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+  font-weight: 800;
+  border: 1.5px solid #000000;
+  padding: 0.0625rem 0.3125rem;
+  color: #000000;
+}
+
+.print-player {
+  font-size: 0.75rem;
+  color: #334155;
+  margin-left: auto;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .print-grid.print-cols-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm 12mm;
+  }
+
+  html, body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: auto !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #view-print {
+    display: block !important;
+  }
+
+  .print-sheet {
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .print-grid.print-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .print-grid.print-cols-1 {
+    grid-template-columns: 1fr !important;
+  }
+}

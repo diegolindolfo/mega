@@ -1,0 +1,334 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: #F6F8F6;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EDF2EE;
+  --border-subtle: #D1DDD5;
+  --border-strong: #9FB3A6;
+  --text-primary: #111827;
+  --text-muted: #374151;
+  --accent: #007A4D;
+  --accent-hover: #00633E;
+  --accent-tint: #E6F4EE;
+  --success: #047857;
+  --success-bg: #DCFCE7;
+  --warning: #9A3412;
+  --warning-bg: #FEF3C7;
+  --danger: #B91C1C;
+  --danger-bg: #FEE2E2;
+
+  --text-screen: 1.5rem;
+  --text-heading: 1.25rem;
+  --text-body: 1rem;
+  --text-sm: 0.875rem;
+  --text-nav: 0.75rem;
+
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-size: 100%;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-size: var(--text-body);
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+}
+
+@layer components {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .type-screen {
+    font-size: var(--text-screen);
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+  }
+
+  .type-heading {
+    font-size: var(--text-heading);
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+
+  .type-body {
+    font-size: var(--text-body);
+    line-height: 1.5;
+  }
+
+  .type-sm {
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+
+  /* Tactile Mega-Sena Ball Buttons in Cartela (>= 44x44px, 18px bold) */
+  .cartela-ball {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    aspect-ratio: 1 / 1;
+    border-radius: 9999px;
+    border: 1.5px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    font-weight: 700;
+    font-size: 1.125rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    user-select: none;
+    transition-property: transform, background-color, border-color, color, box-shadow;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out-expo);
+  }
+
+  .cartela-ball:hover:not(:disabled) {
+    border-color: var(--accent);
+    background-color: var(--accent-tint);
+    color: var(--accent);
+  }
+
+  .cartela-ball:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  .cartela-ball[aria-pressed="true"] {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+    box-shadow: 0 2px 6px rgba(0, 122, 77, 0.28);
+  }
+
+  .cartela-ball:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* Game Dezena Pills (18px bold) */
+  .dezena-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.5rem;
+    height: 2.5rem;
+    padding: 0 0.375rem;
+    border-radius: 9999px;
+    font-weight: 700;
+    font-size: 1.125rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+    color: var(--text-primary);
+  }
+
+  .dezena-pill--hit {
+    background-color: var(--success);
+    border-color: var(--success);
+    color: #FFFFFF;
+    box-shadow: 0 1px 4px rgba(4, 120, 87, 0.3);
+  }
+
+  .dezena-pill--official {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.125rem;
+  }
+
+  .dezena-pill--official-lg {
+    background-color: #FFFFFF;
+    border-color: #FFFFFF;
+    color: #064E3B;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.125rem;
+    font-weight: 800;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  }
+
+  .dezena-pill--dim {
+    background-color: var(--bg-page);
+    border-color: var(--border-subtle);
+    color: var(--text-muted);
+    opacity: 0.78;
+  }
+
+  /* Segmented Controls (44px min-height, >= 8px gap when grid) */
+  .segmented-group {
+    display: inline-flex;
+    padding: 0.25rem;
+    border-radius: 0.75rem;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .segmented-group--grid {
+    display: grid;
+    width: 100%;
+    padding: 0.25rem;
+    border-radius: 0.75rem;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    gap: 0.375rem;
+  }
+
+  .segmented-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.25rem;
+    border-radius: 0.5rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-muted);
+    background-color: transparent;
+    border: none;
+    cursor: pointer;
+    text-align: center;
+    min-width: 0;
+    transition-property: background-color, color, box-shadow;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-out-expo);
+  }
+
+  .segmented-item:hover {
+    color: var(--text-primary);
+  }
+
+  .segmented-item[aria-selected="true"],
+  .segmented-item[aria-pressed="true"] {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.12);
+  }
+
+  /* Touch-safe Interactive Controls (>= 44px) */
+  .touch-target {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-transition {
+    transition-property: transform, background-color, border-color, color, opacity;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out-expo);
+  }
+
+  .btn-transition:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  /* Header & Mobile Bottom Nav */
+  .site-header {
+    background-color: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .mobile-bottom-nav {
+    background-color: #FFFFFF;
+    border-top: 0.5px solid var(--border-subtle);
+    box-shadow: 0 -2px 12px rgba(17, 24, 39, 0.06);
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem calc(0.375rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .main-safe-bottom {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  @media (min-width: 768px) {
+    .main-safe-bottom {
+      padding-bottom: 2rem;
+    }
+  }
+
+  .mobile-nav-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 3.25rem;
+    padding: 0.375rem 0.25rem;
+    border-radius: 0.625rem;
+    font-size: var(--text-nav);
+    line-height: 1.1;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    cursor: pointer;
+    flex: 1 1 0%;
+    min-width: 0;
+    transition-property: color, background-color, border-color;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-out-expo);
+  }
+
+  .mobile-nav-item[aria-selected="true"] {
+    color: var(--accent);
+    background-color: var(--accent-tint);
+    border-color: #B7E4D0;
+  }
+
+  .mobile-nav-badge {
+    position: absolute;
+    top: 0.125rem;
+    right: 0.25rem;
+    min-width: 1.125rem;
+    height: 1.125rem;
+    padding: 0 0.25rem;
+    border-radius: 9999px;
+    background-color: var(--accent);
+    color: #FFFFFF;
+    font-size: 0.75rem;
+    line-height: 1;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+    border: 1.5px solid #FFFFFF;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

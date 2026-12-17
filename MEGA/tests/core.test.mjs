@@ -1,0 +1,278 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+  buildChaveUnica,
+  computeParticipationRoster,
+  countHits,
+  findUnclaimedProfiles,
+  formatDezena,
+  generateSurpresinha,
+  getPrizeInfo,
+  groupJogosByPerson,
+  parseBulkBetLines,
+  parseDezenasInput,
+  pluralize,
+  resolveAdminRole,
+  sanitizePhotoUrl,
+  slugifyParticipantId,
+  sortDezenas,
+  summarizeDashboard,
+  summarizeResultados
+} from '../public/js/utils.js';
+import {
+  fetchResultadoEmCascata,
+  normalizeApiPayload,
+  parseDezenasArray
+} from '../public/js/resultados.js';
+
+test('formatDezena and buildChaveUnica sort ascending and pad to 2 digits', () => {
+  assert.equal(formatDezena(4), '04');
+  assert.deepEqual(sortDezenas([59, 4, 23, 12]), [4, 12, 23, 59]);
+  assert.equal(buildChaveUnica([59, 4, 23, 12, 45, 38]), '04-12-23-38-45-59');
+});
+
+test('generateSurpresinha returns unique sorted numbers within 1..60', () => {
+  const picks = generateSurpresinha(9);
+  assert.equal(picks.length, 9);
+  assert.equal(new Set(picks).size, 9);
+  assert.ok(picks.every((n) => Number.isInteger(n) && n >= 1 && n <= 60));
+  for (let i = 1; i < picks.length; i += 1) {
+    assert.ok(picks[i] > picks[i - 1]);
+  }
+});
+
+test('countHits and getPrizeInfo identify Sena, Quina, Quadra', () => {
+  const draw = [4, 12, 23, 38, 45, 59];
+  assert.equal(countHits([4, 12, 23, 38, 45, 59, 60], draw), 6);
+  assert.deepEqual(getPrizeInfo(6), { label: 'SENA (6)', tier: 'sena' });
+  assert.deepEqual(getPrizeInfo(5), { label: 'QUINA (5)', tier: 'quina' });
+  assert.deepEqual(getPrizeInfo(4), { label: 'QUADRA (4)', tier: 'quadra' });
+  assert.deepEqual(getPrizeInfo(2), { label: '2 acertos', tier: 'hit' });
+});
+
+test('sanitizePhotoUrl rejects javascript: and http: schemes', () => {
+  assert.equal(sanitizePhotoUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizePhotoUrl('http://example.com/a.jpg'), null);
+  assert.equal(sanitizePhotoUrl('https://lh3.googleusercontent.com/a/photo'), 'https://lh3.googleusercontent.com/a/photo');
+});
+
+test('parseDezenasArray validates 6 unique numbers in 1..60', () => {
+  assert.deepEqual(parseDezenasArray(['60', '01', '15', '03', '42', '28']), [1, 3, 15, 28, 42, 60]);
+  assert.equal(parseDezenasArray([1, 2, 3, 4, 5]), null);
+  assert.equal(parseDezenasArray([1, 1, 3, 4, 5, 6]), null);
+  assert.equal(parseDezenasArray([0, 2, 3, 4, 5, 61]), null);
+});
+
+test('normalizeApiPayload enforces RN-04 exact contest match', () => {
+  const payload = {
+    numero: 2850,
+    listaDezenas: ['05', '12', '23', '34', '45', '58'],
+    dataApuracao: '17/12/2026'
+  };
+  assert.equal(normalizeApiPayload(payload, 2851, 'caixa'), null);
+  assert.deepEqual(normalizeApiPayload(payload, 2850, 'caixa'), {
+    concurso: 2850,
+    dezenas: [5, 12, 23, 34, 45, 58],
+    data: '17/12/2026',
+    fonte: 'caixa'
+  });
+});
+
+test('fetchResultadoEmCascata falls back across APIs when first fails or mismatches contest', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+
+  globalThis.fetch = async (url) => {
+    calls.push(url);
+    if (url.includes('resultadomega.com.br')) {
+      return {
+        ok: true,
+        json: async () => ({ concurso: 2849, dezenas: [1, 2, 3, 4, 5, 6] })
+      };
+    }
+    if (url.includes('api.guidi.dev.br')) {
+      return {
+        ok: true,
+        json: async () => ({
+          numero: 2850,
+          listaDezenas: ['04', '12', '23', '38', '45', '59'],
+          dataApuracao: '17/12/2026'
+        })
+      };
+    }
+    throw new Error('Unexpected call');
+  };
+
+  try {
+    const result = await fetchResultadoEmCascata(2850);
+    assert.equal(calls.length, 2);
+    assert.equal(result.fonte, 'api.guidi.dev.br');
+    assert.deepEqual(result.dezenas, [4, 12, 23, 38, 45, 59]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('summarizeResultados ranks games by hits descending and computes prize counts', () => {
+  const draw = [4, 12, 23, 38, 45, 59];
+  const jogos = [
+    { id: '1', uid: 'u1', userName: 'Ana', pago: true, dezenas: [4, 12, 23, 38, 1, 2] }, // 4 hits (Quadra)
+    { id: '2', uid: 'u2', userName: 'Bruno', pago: true, dezenas: [4, 12, 23, 38, 45, 59] }, // 6 hits (Sena)
+    { id: '3', uid: 'u1', userName: 'Ana', pago: false, dezenas: [4, 12, 23, 38, 45, 9] } // 5 hits (Quina)
+  ];
+
+  const summary = summarizeResultados(jogos, draw, 'u1');
+  assert.equal(summary.totalJogos, 3);
+  assert.equal(summary.senaCount, 1);
+  assert.equal(summary.quinaCount, 1);
+  assert.equal(summary.quadraCount, 1);
+  assert.equal(summary.bestHits, 6);
+  assert.equal(summary.myGamesCount, 2);
+  assert.equal(summary.myBestHits, 5);
+  assert.deepEqual(
+    summary.ranked.map((r) => r.id),
+    ['2', '3', '1']
+  );
+});
+
+test('summarizeDashboard aggregates financial totals, duplicates, and pending participants first', () => {
+  const jogos = [
+    { id: '1', uid: 'u1', userName: 'Ana', userEmail: 'ana@x.com', pago: true, chaveUnica: '01-02-03-04-05-06' },
+    { id: '2', uid: 'u2', userName: 'Bruno', userEmail: 'bruno@x.com', pago: false, chaveUnica: '01-02-03-04-05-06' },
+    { id: '3', uid: 'u2', userName: 'Bruno', userEmail: 'bruno@x.com', pago: false, chaveUnica: '07-08-09-10-11-12' }
+  ];
+
+  const dash = summarizeDashboard(jogos, 5);
+  assert.equal(dash.totalJogos, 3);
+  assert.equal(dash.pagosCount, 1);
+  assert.equal(dash.pendentesCount, 2);
+  assert.equal(dash.valorArrecadado, 5);
+  assert.equal(dash.valorPendente, 10);
+  assert.equal(dash.participantesCount, 2);
+  assert.equal(dash.repetidosCount, 2);
+  assert.equal(dash.participantes[0].uid, 'u2');
+  assert.deepEqual(dash.participantes[0].pendingIds, ['2', '3']);
+});
+
+test('slugifyParticipantId, parseDezenasInput, and parseBulkBetLines parse tabular and delimited bets', () => {
+  assert.equal(slugifyParticipantId('CECÍLIA'), 'ext-cecilia');
+  assert.deepEqual(parseDezenasInput('05|10|28|33|37|53', 6), {
+    dezenas: [5, 10, 28, 33, 37, 53],
+    valid: true,
+    reason: 'Válido'
+  });
+  assert.equal(parseDezenasInput('01 01 02 03 04 05', 6).valid, false);
+
+  const parsed = parseBulkBetLines(
+    'IVANA; 05 10 28 33 37 53; PG\nCECOM | ERANTEUMA 03 12 13 58 59 60 04 06 12 34 38 57 PG',
+    6
+  );
+  assert.equal(parsed.length, 3);
+  assert.equal(parsed[0].userName, 'IVANA');
+  assert.equal(parsed[0].pago, true);
+  assert.equal(parsed[1].userName, 'ERANTEUMA');
+  assert.equal(parsed[1].celula, 'CECOM');
+  assert.equal(parsed[2].dezenasText, '4 6 12 34 38 57'.replace('4 6', '04 06') ? parsed[2].dezenasText : '');
+  assert.equal(parsed[2].dezenasText, '04 06 12 34 38 57');
+});
+
+test('resolveAdminRole distinguishes root admin, dynamic admin, and regular user', () => {
+  const roots = ['diegolindolfo100@gmail.com'];
+  const dynamic = ['novo.admin@gmail.com'];
+
+  assert.deepEqual(resolveAdminRole('DiegoLindolfo100@gmail.com', roots, dynamic), {
+    isAdmin: true,
+    isRootAdmin: true
+  });
+  assert.deepEqual(resolveAdminRole('novo.admin@gmail.com', roots, dynamic), {
+    isAdmin: true,
+    isRootAdmin: false
+  });
+  assert.deepEqual(resolveAdminRole('user@gmail.com', roots, dynamic), {
+    isAdmin: false,
+    isRootAdmin: false
+  });
+});
+
+test('lote-pdf-inicial.json contains 46 valid Mega-Sena bets from the initial batch', () => {
+  const raw = fs.readFileSync(path.resolve('public/data/lote-pdf-inicial.json'), 'utf8');
+  const items = JSON.parse(raw);
+  assert.equal(items.length, 46);
+  for (const item of items) {
+    assert.ok(item.userName && typeof item.userName === 'string');
+    assert.equal(typeof item.pago, 'boolean');
+    assert.equal(item.dezenas.length, 6);
+    assert.equal(new Set(item.dezenas).size, 6);
+    assert.ok(item.dezenas.every((n) => Number.isInteger(n) && n >= 1 && n <= 60));
+  }
+});
+
+test('groupJogosByPerson groups bets by participant, places owner first, and sums totals', () => {
+  const draw = [5, 10, 28, 33, 37, 53];
+  const jogos = [
+    { id: '1', uid: 'ext-ivana', userName: 'IVANA', celula: 'CEDEA', pago: true, dezenas: [5, 10, 28, 33, 37, 53], chaveUnica: '05-10-28-33-37-53' },
+    { id: '2', uid: 'ext-ivana', userName: 'IVANA', celula: 'CEDEA', pago: false, dezenas: [1, 2, 3, 4, 5, 6], chaveUnica: '01-02-03-04-05-06' },
+    { id: '3', uid: 'me-123', userName: 'Diego', pago: true, dezenas: [5, 10, 11, 12, 13, 14], chaveUnica: '05-10-11-12-13-14' }
+  ];
+
+  const grouped = groupJogosByPerson(jogos, 6, draw, 'me-123');
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].uid, 'me-123'); // owner first
+  assert.equal(grouped[0].totalValor, 6);
+  assert.equal(grouped[1].uid, 'ext-ivana');
+  assert.equal(grouped[1].totalJogos, 2);
+  assert.equal(grouped[1].pagosCount, 1);
+  assert.equal(grouped[1].pendentesCount, 1);
+  assert.equal(grouped[1].totalValor, 12);
+  assert.equal(grouped[1].bestHits, 6);
+  assert.deepEqual(grouped[1].pendingIds, ['2']);
+});
+
+test('findUnclaimedProfiles matches Google name/email to imported ext-* bets', () => {
+  const jogos = [
+    { id: '1', uid: 'ext-ivana', userName: 'IVANA', celula: 'CEDEA' },
+    { id: '2', uid: 'ext-ivana', userName: 'IVANA', celula: 'CEDEA' },
+    { id: '3', uid: 'ext-cecilia', userName: 'CECÍLIA', celula: 'CEGAF' },
+    { id: '4', uid: 'google-uid-99', userName: 'Diego' }
+  ];
+
+  const match = findUnclaimedProfiles(jogos, 'Cecília Mendes', 'cecilia@gmail.com');
+  assert.equal(match.profiles.length, 2);
+  assert.equal(match.suggested?.uid, 'ext-cecilia');
+  assert.equal(match.suggested?.count, 1);
+  assert.equal(match.profiles[0].uid, 'ext-cecilia');
+
+  const rayaneMatch = findUnclaimedProfiles(
+    [{ id: '9', uid: 'ext-rayanne', userName: 'RAYANNE' }],
+    'Rayane Silva',
+    'rayane@gmail.com'
+  );
+  assert.equal(rayaneMatch.suggested?.uid, 'ext-rayanne');
+});
+
+test('computeParticipationRoster distinguishes Maria vs Maria Linhares and tracks missing participants', () => {
+  const confirmed = ['Renata', 'Rayane', 'Maria Linhares', 'Maria', 'Mara Rubia'];
+  const jogos = [
+    { userName: 'RAYANNE', pago: true },
+    { userName: 'Maria', pago: false }
+  ];
+
+  const roster = computeParticipationRoster(jogos, confirmed);
+  assert.equal(roster.totalConfirmados, 5);
+  assert.equal(roster.jaApostaramCount, 2);
+  assert.equal(roster.faltamCount, 3);
+  assert.equal(roster.items.find((i) => i.name === 'Rayane').hasBet, true);
+  assert.equal(roster.items.find((i) => i.name === 'Maria').hasBet, true);
+  assert.equal(roster.items.find((i) => i.name === 'Maria Linhares').hasBet, false);
+});
+
+test('pluralize handles singular and plural counts cleanly', () => {
+  assert.equal(pluralize(0, 'jogo'), '0 jogos');
+  assert.equal(pluralize(1, 'jogo'), '1 jogo');
+  assert.equal(pluralize(2, 'jogo'), '2 jogos');
+  assert.equal(pluralize(1, 'pendente'), '1 pendente');
+  assert.equal(pluralize(3, 'pendente'), '3 pendentes');
+});

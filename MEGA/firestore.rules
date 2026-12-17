@@ -1,0 +1,392 @@
+rules_version = '2';
+
+// ============================================================================
+// Assumed Data Model — Bolão Mega-Sena
+// ============================================================================
+//
+// Collection: config
+// Document ID: bolaoAtual (singleton configuration document)
+// Fields:
+//   - titulo: string (required, 1..120 chars) - Bolão title
+//   - concurso: int (required, >= 1, <= 999999) - Mega-Sena draw number
+//   - aberto: bool (required) - Whether bets are currently open
+//   - dezenasPorJogo: int (required, 6..20) - Numbers per bet
+//   - maxJogosPorUsuario: int (required, 1..100) - Max bets per user (enforced in app/UI)
+//   - valorCota: int | float (required, >= 0, <= 1000000) - Quota price in BRL
+//   - chavePix: string (required, 0..140 chars) - PIX key for payments
+//   - pixTitular: string | null (optional, <= 120 chars) - PIX account holder name
+//   - pixBanco: string | null (optional, <= 100 chars) - PIX bank name
+//   - adminEmails: list<string> | null (optional, <= 20 entries; root-admin only) - Additional verified admin emails
+//   - resultado: map | null (optional) - Official/manual draw result:
+//       - concurso: int (required, 1..999999)
+//       - dezenas: list<int> (required, size 6, unique ints 1..60)
+//       - data: string (required, <= 50 chars)
+//       - fonte: string (required, <= 120 chars)
+//   - updatedAt: timestamp | null (optional) - Last config update timestamp
+//   - updatedBy: string | null (optional, <= 160 chars) - Admin email/identifier
+//
+// Collection: jogos
+// Document ID: {jogoId} (auto-ID or deterministic ID)
+// Fields:
+//   - uid: string (required, immutable after non-ext-* owner; == request.auth.uid for self-created or ext-* claim, 3..128 chars for admin-imported) - Owner Firebase UID or external participant ID
+//   - userName: string (required, 1..120 chars; admin-only update) - Participant name
+//   - userEmail: string (required, <= 160 chars; immutable except on ext-* claim) - Participant email (visible to signed-in participants)
+//   - userPhoto: string (required, <= 500 chars; immutable except on ext-* claim) - Participant avatar URL or empty
+//   - dezenas: list<int> (required, size == config.dezenasPorJogo on create [6..20], unique ints 1..60; admin-only update) - Chosen numbers
+//   - chaveUnica: string (required, 17..100 chars; admin-only update) - Deduplication key
+//   - pago: bool (required, must be false on participant create; bool on admin import; admin-only update) - Payment status
+//   - createdAt: timestamp (required, immutable, == request.time on create) - Creation timestamp
+//   - updatedAt: timestamp | null (optional, admin-only or == request.time on ext-* claim) - Last update timestamp
+//   - celula: string (optional, <= 60 chars; admin-only update) - Cell/group label for imported or grouped bets
+//   - origem: string (optional, immutable, <= 40 chars) - Bet origin/source (e.g., app, pdf-import)
+//
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Helper Functions
+    // ========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isRootAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'diegolindolfo100@gmail.com';
+    }
+
+    function bolaoDoc() {
+      return get(/databases/$(database)/documents/config/bolaoAtual);
+    }
+
+    function isAdmin() {
+      return isRootAdmin() || (
+        isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        exists(/databases/$(database)/documents/config/bolaoAtual) &&
+        ('adminEmails' in bolaoDoc().data) &&
+        bolaoDoc().data.adminEmails is list &&
+        request.auth.token.email in bolaoDoc().data.adminEmails
+      );
+    }
+
+    function bolaoAberto() {
+      return exists(/databases/$(database)/documents/config/bolaoAtual) &&
+        bolaoDoc().data.aberto == true;
+    }
+
+    function isValidDezenasList(dezenas) {
+      return dezenas is list &&
+        dezenas.size() >= 6 &&
+        dezenas[0] is int &&
+        dezenas[dezenas.size() - 1] is int &&
+        dezenas.hasOnly([
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+          11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+          21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+          31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+          41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+          51, 52, 53, 54, 55, 56, 57, 58, 59, 60
+        ]) &&
+        dezenas.toSet().size() == dezenas.size();
+    }
+
+    // ========================================================================
+    // Domain Validators
+    // ========================================================================
+
+    function isValidResultado(res) {
+      return res is map &&
+        res.keys().hasAll(['concurso', 'dezenas', 'data', 'fonte']) &&
+        res.keys().size() <= 20 &&
+        res.concurso is int &&
+        res.concurso >= 1 &&
+        res.concurso <= 999999 &&
+        res.dezenas is list &&
+        res.dezenas.size() == 6 &&
+        isValidDezenasList(res.dezenas) &&
+        res.data is string &&
+        res.data.size() <= 50 &&
+        res.fonte is string &&
+        res.fonte.size() <= 120;
+    }
+
+    function isValidConfig(data) {
+      return data.keys().hasAll([
+          'titulo',
+          'concurso',
+          'aberto',
+          'dezenasPorJogo',
+          'maxJogosPorUsuario',
+          'valorCota',
+          'chavePix'
+        ]) &&
+        data.keys().hasOnly([
+          'titulo',
+          'concurso',
+          'aberto',
+          'dezenasPorJogo',
+          'maxJogosPorUsuario',
+          'valorCota',
+          'chavePix',
+          'pixTitular',
+          'pixBanco',
+          'adminEmails',
+          'resultado',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.titulo is string &&
+        data.titulo.size() > 0 &&
+        data.titulo.size() <= 120 &&
+        data.concurso is int &&
+        data.concurso >= 1 &&
+        data.concurso <= 999999 &&
+        data.aberto is bool &&
+        data.dezenasPorJogo is int &&
+        data.dezenasPorJogo >= 6 &&
+        data.dezenasPorJogo <= 20 &&
+        data.maxJogosPorUsuario is int &&
+        data.maxJogosPorUsuario >= 1 &&
+        data.maxJogosPorUsuario <= 100 &&
+        (data.valorCota is int || data.valorCota is float) &&
+        data.valorCota >= 0 &&
+        data.valorCota <= 1000000 &&
+        data.chavePix is string &&
+        data.chavePix.size() <= 140 &&
+        (!('pixTitular' in data) || data.pixTitular == null || (data.pixTitular is string && data.pixTitular.size() <= 120)) &&
+        (!('pixBanco' in data) || data.pixBanco == null || (data.pixBanco is string && data.pixBanco.size() <= 100)) &&
+        (!('adminEmails' in data) || data.adminEmails == null || (data.adminEmails is list && data.adminEmails.size() <= 20)) &&
+        (!('updatedAt' in data) || data.updatedAt == null || data.updatedAt is timestamp) &&
+        (!('updatedBy' in data) || data.updatedBy == null || (data.updatedBy is string && data.updatedBy.size() <= 160)) &&
+        (!('resultado' in data) || data.resultado == null || isValidResultado(data.resultado));
+    }
+
+    function isValidNewJogo(data) {
+      return data.keys().hasAll([
+          'uid',
+          'userName',
+          'userEmail',
+          'userPhoto',
+          'dezenas',
+          'chaveUnica',
+          'pago',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'userName',
+          'userEmail',
+          'userPhoto',
+          'dezenas',
+          'chaveUnica',
+          'pago',
+          'createdAt',
+          'celula',
+          'origem'
+        ]) &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.pago is bool &&
+        data.pago == false &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time &&
+        data.userName is string &&
+        data.userName.size() > 0 &&
+        data.userName.size() <= 120 &&
+        data.userEmail is string &&
+        data.userEmail.size() <= 160 &&
+        data.userPhoto is string &&
+        data.userPhoto.size() <= 500 &&
+        data.chaveUnica is string &&
+        data.chaveUnica.size() >= 17 &&
+        data.chaveUnica.size() <= 100 &&
+        data.dezenas is list &&
+        data.dezenas.size() == bolaoDoc().data.dezenasPorJogo &&
+        data.dezenas.size() >= 6 &&
+        data.dezenas.size() <= 20 &&
+        isValidDezenasList(data.dezenas) &&
+        (!('celula' in data) || (data.celula is string && data.celula.size() <= 60)) &&
+        (!('origem' in data) || (data.origem is string && data.origem.size() <= 40));
+    }
+
+    function isValidAdminImportedJogo(data) {
+      return data.keys().hasAll([
+          'uid',
+          'userName',
+          'userEmail',
+          'userPhoto',
+          'dezenas',
+          'chaveUnica',
+          'pago',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'userName',
+          'userEmail',
+          'userPhoto',
+          'dezenas',
+          'chaveUnica',
+          'pago',
+          'createdAt',
+          'celula',
+          'origem'
+        ]) &&
+        data.uid is string &&
+        data.uid.size() >= 3 &&
+        data.uid.size() <= 128 &&
+        data.pago is bool &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time &&
+        data.userName is string &&
+        data.userName.size() > 0 &&
+        data.userName.size() <= 120 &&
+        data.userEmail is string &&
+        data.userEmail.size() <= 160 &&
+        data.userPhoto is string &&
+        data.userPhoto.size() <= 500 &&
+        data.chaveUnica is string &&
+        data.chaveUnica.size() >= 17 &&
+        data.chaveUnica.size() <= 100 &&
+        data.dezenas is list &&
+        (!exists(/databases/$(database)/documents/config/bolaoAtual) || data.dezenas.size() == bolaoDoc().data.dezenasPorJogo) &&
+        data.dezenas.size() >= 6 &&
+        data.dezenas.size() <= 20 &&
+        isValidDezenasList(data.dezenas) &&
+        (!('celula' in data) || (data.celula is string && data.celula.size() <= 60)) &&
+        (!('origem' in data) || (data.origem is string && data.origem.size() <= 40));
+    }
+
+    function isValidJogoUpdate(data) {
+      return data.keys().hasAll([
+          'uid',
+          'userName',
+          'userEmail',
+          'userPhoto',
+          'dezenas',
+          'chaveUnica',
+          'pago',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'userName',
+          'userEmail',
+          'userPhoto',
+          'dezenas',
+          'chaveUnica',
+          'pago',
+          'createdAt',
+          'updatedAt',
+          'celula',
+          'origem'
+        ]) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'pago',
+          'updatedAt',
+          'userName',
+          'dezenas',
+          'chaveUnica',
+          'celula'
+        ]) &&
+        data.uid == resource.data.uid &&
+        data.createdAt == resource.data.createdAt &&
+        data.pago is bool &&
+        data.userName is string &&
+        data.userName.size() > 0 &&
+        data.userName.size() <= 120 &&
+        data.dezenas is list &&
+        data.dezenas.size() >= 6 &&
+        data.dezenas.size() <= 20 &&
+        isValidDezenasList(data.dezenas) &&
+        data.chaveUnica is string &&
+        data.chaveUnica.size() >= 17 &&
+        data.chaveUnica.size() <= 100 &&
+        (!('celula' in data) || (data.celula is string && data.celula.size() <= 60)) &&
+        (!('origem' in data) || (data.origem is string && data.origem.size() <= 40)) &&
+        (!('updatedAt' in data) || data.updatedAt == null || data.updatedAt is timestamp);
+    }
+
+    function isValidClaimUpdate(data) {
+      return data.keys().hasAll([
+          'uid',
+          'userName',
+          'userEmail',
+          'userPhoto',
+          'dezenas',
+          'chaveUnica',
+          'pago',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'userName',
+          'userEmail',
+          'userPhoto',
+          'dezenas',
+          'chaveUnica',
+          'pago',
+          'createdAt',
+          'updatedAt',
+          'celula',
+          'origem'
+        ]) &&
+        resource.data.uid is string &&
+        resource.data.uid.matches('^ext-.+') &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'uid',
+          'userEmail',
+          'userPhoto',
+          'updatedAt'
+        ]) &&
+        data.userEmail is string &&
+        data.userEmail.size() <= 160 &&
+        data.userPhoto is string &&
+        data.userPhoto.size() <= 500 &&
+        (!('updatedAt' in data) || data.updatedAt == null || data.updatedAt == request.time);
+    }
+
+    // ========================================================================
+    // Collection Rules
+    // ========================================================================
+
+    // Singleton Bolão configuration
+    match /config/bolaoAtual {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() &&
+        isValidConfig(request.resource.data) &&
+        (isRootAdmin() ||
+          !('adminEmails' in request.resource.data) ||
+          (exists(/databases/$(database)/documents/config/bolaoAtual) &&
+            request.resource.data.get('adminEmails', []) == resource.data.get('adminEmails', [])));
+      allow delete: if false;
+    }
+
+    // Participant bets (jogos)
+    match /jogos/{jogoId} {
+      allow read: if isSignedIn();
+      allow create: if (isSignedIn() && bolaoAberto() && isValidNewJogo(request.resource.data)) ||
+        (isAdmin() && isValidAdminImportedJogo(request.resource.data));
+      allow update: if (isAdmin() && isValidJogoUpdate(request.resource.data)) ||
+        (isSignedIn() && isValidClaimUpdate(request.resource.data));
+      allow delete: if isAdmin() || (
+        isSignedIn() &&
+        bolaoAberto() &&
+        resource.data.uid == request.auth.uid &&
+        resource.data.pago == false
+      );
+    }
+
+    // Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

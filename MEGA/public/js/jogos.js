@@ -25,6 +25,7 @@ import {
   getInitials,
   getPrizeInfo,
   groupJogosByPerson,
+  matchesDezenasFilter,
   matchesParticipantSearch,
   parseDezenasInput,
   pluralize,
@@ -75,6 +76,20 @@ export function initJogos(onToast) {
     if (searchInput) {
       searchInput.value = '';
       searchInput.focus();
+    }
+    setJogosSearchQuery('');
+  });
+
+  const dezenasInput = document.getElementById('jogos-dezenas-input');
+  dezenasInput?.addEventListener('input', () => {
+    setJogosSearchQuery(dezenasInput.value);
+  });
+
+  const btnClearDezenas = document.getElementById('btn-jogos-dezenas-clear');
+  btnClearDezenas?.addEventListener('click', () => {
+    if (dezenasInput) {
+      dezenasInput.value = '';
+      dezenasInput.focus();
     }
     setJogosSearchQuery('');
   });
@@ -232,9 +247,32 @@ function renderResultadoBanner() {
 }
 
 function renderQuickFinder() {
+  const numbersFinder = document.getElementById('jogos-numbers-finder');
+  const adminQuickFind = document.getElementById('jogos-quick-find');
+  const dezenasInput = document.getElementById('jogos-dezenas-input');
+  const btnClearDezenas = document.getElementById('btn-jogos-dezenas-clear');
   const nameSelect = document.getElementById('jogos-my-name-select');
   const searchInput = document.getElementById('jogos-search-input');
   const btnClearSearch = document.getElementById('btn-jogos-search-clear');
+
+  numbersFinder?.classList.toggle('hidden', state.isAdmin);
+  adminQuickFind?.classList.toggle('hidden', !state.isAdmin);
+
+  if (dezenasInput && dezenasInput.value !== state.jogosSearchQuery) {
+    dezenasInput.value = state.jogosSearchQuery;
+  }
+  if (btnClearDezenas) {
+    btnClearDezenas.classList.toggle('hidden', !state.jogosSearchQuery.trim());
+  }
+
+  // Regular participants never see participant names anywhere in the DOM
+  if (!state.isAdmin) {
+    if (nameSelect && lastNameOptionsSig !== '') {
+      lastNameOptionsSig = '';
+      clearChildren(nameSelect);
+    }
+    return;
+  }
 
   if (searchInput && searchInput.value !== state.jogosSearchQuery) {
     searchInput.value = state.jogosSearchQuery;
@@ -268,7 +306,7 @@ function renderQuickFinder() {
     clearChildren(nameSelect);
     nameSelect.appendChild(
       createEl('option', {
-        text: 'Escolha seu nome...',
+        text: 'Escolha um nome...',
         attrs: { value: '' }
       })
     );
@@ -297,34 +335,34 @@ function renderStatsAndFilters() {
   const total = state.jogos.length;
   const pagos = state.jogos.filter((j) => Boolean(j.pago)).length;
   const pendentes = total - pagos;
-  const participantsCount = new Set(state.jogos.map((j) => j.uid || j.userName)).size;
+  const searchQuery = state.jogosSearchQuery.trim();
 
   if (summaryEl) {
     if (total === 0) {
       summaryEl.textContent = state.loadingData ? 'Carregando jogos...' : 'Nenhum jogo';
     } else if (state.isAdmin) {
       summaryEl.textContent = `${pluralize(total, 'jogo')} · ${pluralize(pagos, 'pago')} · ${pluralize(pendentes, 'pendente')}`;
+    } else if (searchQuery) {
+      const matchedCount = state.jogos.filter((jogo, idx) =>
+        matchesDezenasFilter(jogo.dezenas, searchQuery, Number(jogo.numero) || idx + 1).matched
+      ).length;
+      summaryEl.textContent = `${pluralize(matchedCount, 'jogo')} de ${total}`;
     } else {
-      summaryEl.textContent = `${pluralize(total, 'jogo')} · ${pluralize(participantsCount, 'participante')}`;
+      summaryEl.textContent = `${pluralize(total, 'jogo')} oficiais · somente números`;
     }
   }
 
   if (filterGroup) {
-    filterGroup.classList.toggle('grid-cols-4', state.isAdmin);
-    filterGroup.classList.toggle('grid-cols-2', !state.isAdmin);
+    filterGroup.classList.toggle('hidden', !state.isAdmin);
+    if (!state.isAdmin) return;
+
+    filterGroup.classList.add('grid-cols-4');
+    filterGroup.classList.remove('grid-cols-2');
 
     const buttons = filterGroup.querySelectorAll('button[data-filter]');
     buttons.forEach((btn) => {
       const f = btn.dataset.filter;
-      const adminOnlyFilter = f === 'pagos' || f === 'pendentes';
-      btn.classList.toggle('hidden', adminOnlyFilter && !state.isAdmin);
-
-      if (f === 'todos') {
-        btn.textContent = state.isAdmin ? 'Todos' : 'Todos os jogos';
-      } else if (f === 'meus') {
-        btn.textContent = state.isAdmin ? 'Meus' : 'Meus jogos';
-      }
-
+      btn.classList.remove('hidden');
       const active = f === state.filter;
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
@@ -344,6 +382,101 @@ function isGroupExpanded(group, totalGroups, hasSearch) {
   return false;
 }
 
+function renderPublicNumbersOnlyGrid(listEl, emptyEl, btnToggleAll, resultado) {
+  if (btnToggleAll) btnToggleAll.classList.add('hidden');
+  clearChildren(listEl);
+
+  const searchQuery = state.jogosSearchQuery.trim();
+  const numbered = state.jogos.map((jogo, idx) => ({
+    ...jogo,
+    numero: Number(jogo.numero) || idx + 1
+  }));
+  let filterNumSet = new Set();
+  const filtered = numbered.filter((jogo) => {
+    const res = matchesDezenasFilter(jogo.dezenas, searchQuery, jogo.numero);
+    if (res.queryNumbers.size > 0 && filterNumSet.size === 0) {
+      filterNumSet = res.queryNumbers;
+    }
+    return res.matched;
+  });
+
+  listEl.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3';
+
+  if (filtered.length === 0) {
+    emptyEl.classList.remove('hidden');
+    if (state.loadingData) {
+      emptyEl.textContent = 'Carregando jogos do bolão...';
+    } else if (state.jogos.length === 0) {
+      emptyEl.textContent = 'Nenhuma aposta registrada neste bolão ainda.';
+    } else {
+      emptyEl.textContent = `Nenhum jogo encontrado com "${searchQuery}".`;
+    }
+    return;
+  }
+
+  emptyEl.classList.add('hidden');
+
+  const hitSet = resultado ? new Set(resultado.dezenas.map(Number)) : null;
+
+  filtered.forEach((jogo) => {
+    const hits = resultado ? countHits(jogo.dezenas || [], resultado.dezenas) : null;
+    const prize = hits !== null ? getPrizeInfo(hits) : null;
+
+    const headerChildren = [
+      createEl('span', {
+        className: 'type-sm font-bold text-[var(--text-primary)] tabular-nums',
+        text: `Jogo ${String(jogo.numero).padStart(3, '0')}`
+      })
+    ];
+
+    if (prize) {
+      headerChildren.push(
+        createEl('span', {
+          className: `px-2.5 py-0.5 rounded-lg border type-sm font-bold tabular-nums ${
+            hits >= 4
+              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+              : 'bg-[var(--bg-page)] text-[var(--text-muted)] border-[var(--border-subtle)]'
+          }`,
+          text: prize.label
+        })
+      );
+    }
+
+    const topRow = createEl('div', {
+      className: 'flex items-center justify-between gap-2',
+      children: headerChildren
+    });
+
+    const ballsRow = createEl('div', {
+      className: 'grid grid-cols-6 gap-1.5',
+      children: (jogo.dezenas || []).map((n) => {
+        const num = Number(n);
+        let stateClass = '';
+        if (hitSet) {
+          stateClass = hitSet.has(num) ? 'dezena-pill--hit' : 'dezena-pill--dim';
+        } else if (filterNumSet.has(num)) {
+          stateClass = 'dezena-pill--match';
+        }
+        return createEl('span', {
+          className: `dezena-pill dezena-pill--card w-full ${stateClass}`,
+          text: formatDezena(num)
+        });
+      })
+    });
+
+    listEl.appendChild(
+      createEl('article', {
+        className: `border rounded-2xl p-4 space-y-3 ${
+          hits !== null && hits >= 4
+            ? 'bg-emerald-50/40 border-emerald-300'
+            : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
+        }`,
+        children: [topRow, ballsRow]
+      })
+    );
+  });
+}
+
 function renderJogosList(handlers = {}) {
   const { onToast, onConfirmDelete, onConfirmBatchPay } = { ...lastHandlers, ...handlers };
   const listEl = document.getElementById('jogos-list');
@@ -352,6 +485,11 @@ function renderJogosList(handlers = {}) {
   if (!listEl || !emptyEl) return;
 
   const resultado = getActiveResultado();
+  if (!state.isAdmin) {
+    renderPublicNumbersOnlyGrid(listEl, emptyEl, btnToggleAll, resultado);
+    return;
+  }
+
   const viewerUid = getEffectiveViewerUid();
   const cota = Number(state.config.valorCota) || 0;
   const searchQuery = state.jogosSearchQuery.trim();
@@ -366,10 +504,7 @@ function renderJogosList(handlers = {}) {
 
   clearChildren(listEl);
 
-  // Clean 2-column responsive grid on desktop for participants; 1-column stack for Admin next to Cartela
-  listEl.className = state.isAdmin
-    ? 'space-y-3'
-    : 'grid grid-cols-1 lg:grid-cols-2 gap-3 items-start';
+  listEl.className = 'space-y-3';
 
   if (filtered.length === 0) {
     if (btnToggleAll) btnToggleAll.classList.add('hidden');

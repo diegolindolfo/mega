@@ -180,6 +180,19 @@
     opacity: 0.78;
   }
 
+  .dezena-pill--match {
+    background-color: var(--accent-tint);
+    border-color: var(--accent);
+    color: #064E3B;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .dezena-pill--card {
+    min-width: 2.5rem;
+    height: 2.5rem;
+    font-size: 1.0625rem;
+  }
+
   /* Segmented Controls (44px min-height, >= 8px gap when grid) */
   .segmented-group {
     display: inline-flex;

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bolão Mega-Sena">
+  <rect width="512" height="512" rx="112" fill="#007A4D" />
+  <circle cx="278" cy="256" r="126" fill="#FFFFFF" />
+  <g transform="translate(226 256)">
+    <path d="M0 -8 C-14 -62 -74 -62 -74 -14 C-74 22 -30 22 -8 8 Z" fill="#E6B85C" stroke="#007A4D" stroke-width="10" stroke-linejoin="round" />
+    <path d="M0 -8 C14 -62 74 -62 74 -14 C74 22 30 22 8 8 Z" fill="#D4A143" stroke="#007A4D" stroke-width="10" stroke-linejoin="round" />
+    <path d="M0 8 C-14 62 -74 62 -74 14 C-74 -22 -30 -22 -8 -8 Z" fill="#D4A143" stroke="#007A4D" stroke-width="10" stroke-linejoin="round" />
+    <path d="M0 8 C14 62 74 62 74 14 C74 -22 30 -22 8 -8 Z" fill="#C48F31" stroke="#007A4D" stroke-width="10" stroke-linejoin="round" />
+    <path d="M0 10 C0 54 14 88 32 108" fill="none" stroke="#E6B85C" stroke-width="18" stroke-linecap="round" />
+  </g>
+</svg>

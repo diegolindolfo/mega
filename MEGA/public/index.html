@@ -4,10 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Bolão Mega-Sena</title>
-    <meta name="description" content="Bolão Mega-Sena Web App com Firebase Auth, Firestore e Impressão A4" />
+    <meta name="description" content="Confira os números de todos os jogos do bolão e acompanhe o resultado oficial da Mega-Sena." />
+    <meta name="theme-color" content="#007A4D" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Bolão Mega" />
     <meta property="og:title" content="Bolão Mega-Sena" />
-    <meta property="og:description" content="Bolão Mega-Sena Web App com Firebase Auth, Firestore e Impressão A4" />
-    <link rel="icon" href="/img/emblema-bolao.jpg" type="image/jpeg" />
+    <meta property="og:description" content="Confira os números de todos os jogos do bolão e acompanhe o resultado oficial da Mega-Sena." />
+    <meta property="og:image" content="/img/hero-bolao.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/pwa-192x192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -90,21 +100,21 @@
       <!-- Single-Line Desktop Header / Compact Mobile Top Bar -->
       <header class="site-header sticky top-0 z-30 no-print">
         <div class="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
-          <div class="flex items-center gap-2.5 min-w-0">
+          <div class="flex items-center gap-3 min-w-0">
             <img
-              src="/img/emblema-bolao.jpg"
-              alt=""
-              width="36"
-              height="36"
-              class="w-9 h-9 rounded-full object-cover border border-[var(--border-subtle)] shrink-0"
-              aria-hidden="true"
+              src="/pwa-192x192.png"
+              alt="Ícone Bolão Mega-Sena"
+              width="40"
+              height="40"
+              referrerpolicy="no-referrer"
+              class="w-10 h-10 rounded-xl object-cover border border-emerald-900/10 shadow-xs shrink-0"
             />
             <div class="min-w-0">
               <div class="flex items-center gap-2 min-w-0">
                 <h1 id="header-bolao-title" class="font-bold text-lg sm:text-xl tracking-tight text-[var(--text-primary)] truncate">
                   Mega da Virada 2026
                 </h1>
-                <span id="header-status-pill" class="inline-flex items-center px-2 py-0.5 rounded-md border type-sm font-semibold shrink-0">
+                <span id="header-status-pill" class="hidden">
                   Aberto
                 </span>
               </div>
@@ -154,9 +164,69 @@
         </div>
       </header>
 
-      <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-3 main-safe-bottom space-y-4">
+      <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-4 main-safe-bottom space-y-5">
+        <!-- Offline Connectivity Indicator -->
+        <div
+          id="offline-banner"
+          class="hidden bg-amber-100 border border-amber-300 text-amber-950 rounded-xl px-4 py-2.5 type-sm font-semibold no-print"
+          role="status"
+          aria-live="polite"
+        >
+          Modo offline — exibindo os jogos salvos neste aparelho.
+        </div>
+
         <!-- View: Apostas e Todos os Jogos -->
-        <section id="view-apostas" class="space-y-4 no-print">
+        <section id="view-apostas" class="space-y-5 no-print">
+          <!-- Participant Large Visual Hero -->
+          <div
+            id="participant-hero"
+            class="relative overflow-hidden rounded-2xl bg-emerald-950 text-white border border-emerald-900/20 min-h-[13.5rem] sm:min-h-[16rem] flex items-end sm:items-center"
+          >
+            <img
+              src="/img/hero-bolao.jpg"
+              alt="Esferas esmeralda e douradas da Mega da Virada com trevo de quatro folhas"
+              referrerpolicy="no-referrer"
+              class="absolute inset-0 w-full h-full object-cover object-right"
+            />
+            <div
+              class="absolute inset-0 bg-gradient-to-r from-emerald-950/95 via-emerald-950/80 to-emerald-950/25 sm:to-emerald-950/15"
+              aria-hidden="true"
+            ></div>
+            <div class="relative z-10 p-5 sm:p-8 max-w-xl space-y-3">
+              <p id="hero-bolao-meta" class="type-sm font-semibold text-emerald-200 tabular-nums">
+                Concurso 3100 · 01/01 às 11h · 164 jogos oficiais
+              </p>
+              <h2 id="hero-bolao-title" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white [text-wrap:balance]">
+                Mega da Virada 2026
+              </h2>
+              <p class="type-body text-emerald-50/90 max-w-[46ch]">
+                Confira todas as dezenas registradas no bolão e acompanhe o sorteio oficial sem precisar fazer login.
+              </p>
+              <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  id="btn-hero-ver-resultado"
+                  type="button"
+                  class="btn-transition touch-target gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 font-bold type-sm cursor-pointer"
+                >
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>Ver resultado</span>
+                </button>
+                <button
+                  type="button"
+                  data-pwa-install
+                  class="hidden btn-transition touch-target gap-2 px-4 py-2.5 rounded-xl border border-white/35 bg-emerald-900/60 hover:bg-emerald-900/85 text-white font-semibold type-sm cursor-pointer"
+                >
+                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>Instalar app</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- Compact Collapsible PIX Card (Collapsed by default; single 44px row) -->
           <div id="pix-card" class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 space-y-2.5">
             <div class="flex items-center justify-between gap-2 min-w-0">
@@ -412,7 +482,7 @@
 
             <!-- Right: All Group Games -->
             <section id="panel-jogos" class="lg:col-span-7 space-y-3">
-              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4 space-y-3">
+              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="space-y-0.5 min-w-0">
                     <h2 class="type-heading font-bold text-[var(--text-primary)]">Jogos do bolão</h2>
@@ -427,29 +497,57 @@
                   </button>
                 </div>
 
-                <!-- Quick Participant Finder -->
-                <div id="jogos-quick-find" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <!-- Participant Numbers-Only Filter (Shown when !isAdmin) -->
+                <div id="jogos-numbers-finder" class="space-y-1.5">
+                  <label for="jogos-dezenas-input" class="block type-sm font-semibold text-[var(--text-primary)]">
+                    Filtrar por dezenas ou número do jogo
+                  </label>
+                  <div class="relative flex items-center">
+                    <input
+                      id="jogos-dezenas-input"
+                      type="text"
+                      inputmode="text"
+                      enterkeyhint="search"
+                      placeholder="Ex.: 06 11 25 ou #42"
+                      aria-label="Filtrar jogos por dezenas ou número do jogo"
+                      autocomplete="off"
+                      class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-page)] text-[var(--text-primary)] type-body tabular-nums"
+                    />
+                    <button
+                      id="btn-jogos-dezenas-clear"
+                      type="button"
+                      aria-label="Limpar filtro de dezenas"
+                      class="hidden absolute right-1.5 w-8 h-8 rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] font-bold type-body flex items-center justify-center cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Admin Participant Quick Finder (Shown only for Admin) -->
+                <div id="jogos-quick-find" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div class="min-w-0">
                     <label for="jogos-my-name-select" class="block type-sm font-semibold text-[var(--text-primary)] mb-1">
-                      Seus números
+                      Destacar participante
                     </label>
                     <select
                       id="jogos-my-name-select"
-                      aria-label="Escolher seu nome para destacar seus jogos"
+                      aria-label="Escolher participante para destacar"
                       class="w-full px-3 py-2.5 rounded-lg border border-emerald-300 bg-emerald-50/50 text-[var(--text-primary)] font-medium type-body cursor-pointer"
                     >
-                      <option value="">Escolha seu nome...</option>
+                      <option value="">Escolha um nome...</option>
                     </select>
                   </div>
 
                   <div class="min-w-0">
                     <label for="jogos-search-input" class="block type-sm font-semibold text-[var(--text-primary)] mb-1">
-                      Ver jogos de outra pessoa
+                      Buscar por nome
                     </label>
                     <div class="relative flex items-center">
                       <input
                         id="jogos-search-input"
-                        type="search"
+                        type="text"
+                        enterkeyhint="search"
                         placeholder="Digite um nome..."
                         aria-label="Buscar participante por nome"
                         autocomplete="off"
@@ -467,7 +565,7 @@
                   </div>
                 </div>
 
-                <div id="jogos-filter-group" class="segmented-group--grid grid-cols-4" role="tablist" aria-label="Filtrar jogos">
+                <div id="jogos-filter-group" class="hidden segmented-group--grid grid-cols-4" role="tablist" aria-label="Filtrar jogos">
                   <button type="button" class="segmented-item" data-filter="todos" aria-selected="true">Todos</button>
                   <button type="button" class="segmented-item" data-filter="meus" aria-selected="false">Meus</button>
                   <button type="button" class="segmented-item" data-filter="pagos" aria-selected="false">Pagos</button>
@@ -475,7 +573,7 @@
                 </div>
               </div>
 
-              <div id="jogos-empty" class="hidden bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-8 text-center text-[var(--text-muted)] type-body"></div>
+              <div id="jogos-empty" class="hidden bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-8 text-center text-[var(--text-muted)] type-body"></div>
               <div id="jogos-list" class="space-y-3"></div>
             </section>
           </div>
@@ -483,51 +581,53 @@
 
         <!-- View: Resultados -->
         <section id="view-resultados" class="hidden space-y-5 no-print">
-          <!-- Waiting State (compact, icon aligned with title) -->
+          <!-- Waiting State (Large Visual Card) -->
           <div
             id="resultados-waiting"
-            class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-5 space-y-3.5"
+            class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch"
           >
-            <div class="flex items-center gap-3 min-w-0">
+            <div class="lg:col-span-6 bg-[var(--bg-subtle)] min-h-[14rem] sm:min-h-[17rem]">
               <img
-                src="/img/sorteio-espera.jpg"
-                alt=""
-                width="48"
-                height="48"
-                class="w-12 h-12 rounded-xl object-contain shrink-0"
-                aria-hidden="true"
+                src="/img/sorteio-espera-hero.jpg"
+                alt="Globo dourado com esferas da Mega-Sena aguardando o sorteio"
+                referrerpolicy="no-referrer"
+                class="w-full h-full object-cover"
               />
-              <h2 id="resultados-waiting-title" class="type-heading font-bold text-[var(--text-primary)] min-w-0">
-                Aguardando o resultado
-              </h2>
             </div>
-            <p id="resultados-waiting-desc" class="type-body text-[var(--text-muted)] max-w-[65ch]"></p>
-            <p
-              id="resultados-waiting-stats"
-              class="type-body font-semibold text-[var(--text-primary)] bg-[var(--bg-page)] border border-[var(--border-subtle)] rounded-lg px-4 py-3 tabular-nums"
-            ></p>
-            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-              <button
-                id="btn-resultados-ir-apostas"
-                type="button"
-                class="btn-transition touch-target w-full sm:w-auto px-5 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-body cursor-pointer"
-              >
-                Ver jogos
-              </button>
-              <button
-                id="btn-resultados-check-now"
-                type="button"
-                class="btn-transition touch-target w-full sm:w-auto px-4 py-2.5 rounded-lg border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
-              >
-                Conferir sorteio agora
-              </button>
-              <button
-                id="btn-resultados-ir-admin"
-                type="button"
-                class="hidden btn-transition touch-target w-full sm:w-auto px-4 py-2.5 rounded-lg border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
-              >
-                Atualizar resultado (Admin)
-              </button>
+            <div class="lg:col-span-6 p-5 sm:p-7 flex flex-col justify-center space-y-4">
+              <div class="space-y-2">
+                <h2 id="resultados-waiting-title" class="type-screen font-extrabold text-[var(--text-primary)] [text-wrap:balance]">
+                  Aguardando o resultado
+                </h2>
+                <p id="resultados-waiting-desc" class="type-body text-[var(--text-muted)] max-w-[56ch]"></p>
+              </div>
+              <p
+                id="resultados-waiting-stats"
+                class="type-body font-semibold text-[var(--text-primary)] bg-[var(--bg-page)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 tabular-nums"
+              ></p>
+              <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  id="btn-resultados-ir-apostas"
+                  type="button"
+                  class="btn-transition touch-target w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-body cursor-pointer"
+                >
+                  Ver jogos
+                </button>
+                <button
+                  id="btn-resultados-check-now"
+                  type="button"
+                  class="btn-transition touch-target w-full sm:w-auto px-4 py-2.5 rounded-xl border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
+                >
+                  Conferir sorteio agora
+                </button>
+                <button
+                  id="btn-resultados-ir-admin"
+                  type="button"
+                  class="hidden btn-transition touch-target w-full sm:w-auto px-4 py-2.5 rounded-xl border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
+                >
+                  Atualizar resultado (Admin)
+                </button>
+              </div>
             </div>
           </div>
 
@@ -565,8 +665,11 @@
               class="bg-[var(--accent-tint)] border border-emerald-200 text-emerald-950 rounded-xl px-4 py-3 font-semibold type-body tabular-nums"
             ></p>
 
-            <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4 space-y-3">
-              <h2 class="type-heading font-bold text-[var(--text-primary)]">Ranking</h2>
+            <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-5 space-y-3">
+              <div class="space-y-0.5">
+                <h2 class="type-heading font-bold text-[var(--text-primary)]">Ranking dos jogos</h2>
+                <p class="type-sm text-[var(--text-muted)]">Ordenado do maior número de acertos para o menor.</p>
+              </div>
               <div id="resultados-filter-group" class="segmented-group--grid grid-cols-3" role="tablist" aria-label="Filtrar resultados">
                 <button type="button" class="segmented-item" data-rfilter="todos" aria-selected="true">Todos</button>
                 <button type="button" class="segmented-item" data-rfilter="meus" aria-selected="false">Meus</button>
@@ -1285,6 +1388,49 @@
             </button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- iOS Safari PWA Install Guide Modal -->
+    <div
+      id="ios-install-modal"
+      class="hidden fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3 sm:p-4 no-print"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ios-install-title"
+    >
+      <div class="w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
+        <div class="flex items-center gap-3">
+          <img
+            src="/pwa-192x192.png"
+            alt="Ícone do Bolão Mega-Sena"
+            width="48"
+            height="48"
+            class="w-12 h-12 rounded-xl border border-[var(--border-subtle)] shrink-0"
+          />
+          <div class="min-w-0">
+            <h3 id="ios-install-title" class="type-heading font-bold text-[var(--text-primary)]">
+              Instalar no iPhone / iPad
+            </h3>
+            <p class="type-sm text-[var(--text-muted)]">
+              Adicione o Bolão Mega-Sena à sua tela inicial.
+            </p>
+          </div>
+        </div>
+        <ol class="space-y-2.5 type-body text-[var(--text-primary)] list-decimal list-inside">
+          <li>Toque no botão <strong>Compartilhar</strong> na barra inferior do Safari.</li>
+          <li>Role as opções e toque em <strong>Adicionar à Tela de Início</strong>.</li>
+          <li>Confirme em <strong>Adicionar</strong> no canto superior direito.</li>
+        </ol>
+        <div class="flex justify-end pt-1">
+          <button
+            id="btn-ios-install-close"
+            type="button"
+            class="btn-transition touch-target px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-sm cursor-pointer"
+          >
+            Entendi
+          </button>
+        </div>
       </div>
     </div>
 

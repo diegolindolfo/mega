@@ -826,9 +826,44 @@ export function matchesParticipantSearch(userName, query) {
 }
 
 /**
- * Maps public preset bet items (name + dezenas + pago) into standard app jogo objects
- * without exposing any private fields (emails or PIX keys).
- * @param {Array<{ userName: string, celula?: string, pago?: boolean, dezenas: number[] }>} items
+ * Parses space/comma/hyphen-separated Mega-Sena numbers (1..60) from a filter query
+ * and checks whether a bet contains every requested number.
+ * Also supports exact game index lookup with "#" prefix (e.g., "#12").
+ * @param {number[]} dezenas
+ * @param {string} queryText
+ * @param {number} [jogoNumero]
+ * @returns {{ matched: boolean, queryNumbers: Set<number> }}
+ */
+export function matchesDezenasFilter(dezenas, queryText, jogoNumero) {
+  const raw = String(queryText || '').trim();
+  if (!raw) return { matched: true, queryNumbers: new Set() };
+
+  const indexMatch = raw.match(/^#\s*(\d{1,4})$/);
+  if (indexMatch && Number.isInteger(jogoNumero)) {
+    return { matched: jogoNumero === Number(indexMatch[1]), queryNumbers: new Set() };
+  }
+
+  const tokens = raw.match(/\d+/g) || [];
+  if (tokens.length === 0) return { matched: true, queryNumbers: new Set() };
+
+  const nums = tokens
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 60);
+
+  if (nums.length === 0) {
+    return { matched: false, queryNumbers: new Set() };
+  }
+
+  const betSet = new Set((dezenas || []).map(Number));
+  const queryNumbers = new Set(nums);
+  const matched = [...queryNumbers].every((n) => betSet.has(n));
+  return { matched, queryNumbers };
+}
+
+/**
+ * Maps public preset bet items ({ numero, dezenas } or { userName, dezenas, pago })
+ * into standard app jogo objects without exposing any private fields.
+ * @param {Array<{ numero?: number, userName?: string, celula?: string, pago?: boolean, dezenas: number[] }>} items
  * @param {number} concurso
  * @returns {Array<object>}
  */
@@ -840,17 +875,21 @@ export function mapPublicPresetToJogos(items, concurso) {
   items.forEach((item, idx) => {
     if (!item || !Array.isArray(item.dezenas) || item.dezenas.length < 6) return;
     const dezenas = sortDezenas(item.dezenas);
-    const userName = String(item.userName || 'Participante').trim();
+    const numero = Number.isInteger(Number(item.numero)) && Number(item.numero) > 0
+      ? Number(item.numero)
+      : idx + 1;
+    const userName = typeof item.userName === 'string' ? item.userName.trim() : '';
     result.push({
-      id: `pub-${idx + 1}`,
-      uid: slugifyParticipantId(userName),
+      id: `pub-${numero}`,
+      numero,
+      uid: userName ? slugifyParticipantId(userName) : '',
       userName,
       userEmail: '',
       userPhoto: '',
       celula: String(item.celula || '').trim(),
       dezenas,
       chaveUnica: buildChaveUnica(dezenas),
-      pago: Boolean(item.pago),
+      pago: item.pago === undefined ? true : Boolean(item.pago),
       origem
     });
   });

@@ -174,7 +174,7 @@ export async function loadPublicSnapshot(onError) {
   notifyState();
 
   try {
-    const response = await fetch('/data/lote-pdf-inicial.json', { cache: 'no-store' });
+    const response = await fetch('/data/jogos-publicos.json', { cache: 'no-store' });
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }

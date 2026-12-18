@@ -42,6 +42,30 @@ test('server serves index.html, static assets with no-cache, JSON data, SPA fall
 
     const missingAsset = await fetch(`${srv.baseUrl}/js/does-not-exist.js`);
     assert.equal(missingAsset.status, 404);
+
+    const manifestRes = await fetch(`${srv.baseUrl}/manifest.webmanifest`);
+    assert.equal(manifestRes.status, 200);
+    assert.match(manifestRes.headers.get('content-type') || '', /application\/manifest\+json/);
+    const manifest = await manifestRes.json();
+    assert.equal(manifest.display, 'standalone');
+    assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 3);
+
+    const swRes = await fetch(`${srv.baseUrl}/sw.js`);
+    assert.equal(swRes.status, 200);
+    assert.equal(swRes.headers.get('cache-control'), 'no-cache');
+
+    const iconRes = await fetch(`${srv.baseUrl}/pwa-192x192.png`);
+    assert.equal(iconRes.status, 200);
+    assert.match(iconRes.headers.get('content-type') || '', /image\/png/);
+
+    const pubJogosRes = await fetch(`${srv.baseUrl}/data/jogos-publicos.json`);
+    assert.equal(pubJogosRes.status, 200);
+    const pubJogos = await pubJogosRes.json();
+    assert.equal(pubJogos.length, 164);
+    assert.equal('userName' in pubJogos[0], false);
+
+    const badContestRes = await fetch(`${srv.baseUrl}/api/resultado/abc`);
+    assert.equal(badContestRes.status, 400);
   } finally {
     await srv.close();
   }

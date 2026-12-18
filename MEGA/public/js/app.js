@@ -9,6 +9,7 @@ import { initResultadosPage, renderResultadosPage } from './resultados-page.js';
 import { initAdmin, renderAdmin } from './admin.js';
 import { initPdfImport, renderPdfImportReview } from './pdf-import.js';
 import { initPrintMode, renderPrintSheet } from './print.js';
+import { initPWA } from './pwa.js';
 import { setActiveView, state, subscribeState } from './store.js';
 import {
   clearChildren,
@@ -141,6 +142,26 @@ function renderShell() {
   viewResultados?.classList.toggle('hidden', state.activeView !== 'resultados');
   viewAdmin?.classList.toggle('hidden', state.activeView !== 'admin' || !state.isAdmin);
   viewPrint?.classList.toggle('hidden', state.activeView !== 'print' || !state.isAdmin);
+
+  // Participant visual hero (hidden for Admins so Cartela + Jogos stay immediately in view)
+  const heroEl = document.getElementById('participant-hero');
+  if (heroEl) {
+    heroEl.classList.toggle('hidden', state.isAdmin);
+    if (!state.isAdmin) {
+      const heroTitle = document.getElementById('hero-bolao-title');
+      const heroMeta = document.getElementById('hero-bolao-meta');
+      if (heroTitle) {
+        heroTitle.textContent = state.config.titulo || 'Mega da Virada 2026';
+      }
+      if (heroMeta) {
+        const drawSuffix = Number(state.config.concurso) === 3100 ? ' · 01/01 às 11h' : '';
+        heroMeta.textContent = `Concurso ${state.config.concurso}${drawSuffix} · ${pluralize(
+          state.jogos.length,
+          'jogo'
+        )} oficiais`;
+      }
+    }
+  }
 
   // Regular participants only view games & results — hide Cartela & expand Jogos full-width
   const panelCartela = document.getElementById('panel-cartela');
@@ -466,9 +487,14 @@ function bindGlobalEvents() {
     }
     renderPixBar();
   });
+  document.getElementById('btn-hero-ver-resultado')?.addEventListener('click', () => {
+    setActiveView('resultados');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
 }
 
 function bootstrap() {
+  initPWA(showToast);
   bindGlobalEvents();
   initCartela({
     onToast: showToast,

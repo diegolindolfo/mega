@@ -93,7 +93,14 @@ export function createApp({
     express.static(PUBLIC_DIR, {
       extensions: ['html'],
       setHeaders(res, filePath) {
-        if (filePath.endsWith('.js') || filePath.endsWith('.css')) {
+        if (filePath.endsWith('.webmanifest')) {
+          res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        }
+        if (
+          filePath.endsWith('.js') ||
+          filePath.endsWith('.css') ||
+          filePath.endsWith('sw.js')
+        ) {
           res.setHeader('Cache-Control', 'no-cache');
         }
       }

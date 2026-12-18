@@ -93,6 +93,13 @@ export function renderResultadosPage() {
   renderRankedGames(resultado);
 }
 
+function getNumberedJogos() {
+  return state.jogos.map((jogo, idx) => ({
+    ...jogo,
+    numero: Number(jogo.numero) || idx + 1
+  }));
+}
+
 function renderWaitingSummary() {
   const titleEl = document.getElementById('resultados-waiting-title');
   const descEl = document.getElementById('resultados-waiting-desc');
@@ -101,9 +108,6 @@ function renderWaitingSummary() {
   const total = state.jogos.length;
   const pagos = state.jogos.filter((j) => Boolean(j.pago)).length;
   const pendentes = total - pagos;
-  const participantsCount = new Set(state.jogos.map((j) => j.uid || j.userName)).size;
-  const viewerUid = getEffectiveViewerUid();
-  const myGames = viewerUid ? state.jogos.filter((j) => j.uid === viewerUid) : [];
 
   if (titleEl) {
     titleEl.textContent = `Concurso ${state.config.concurso} aguardando sorteio`;
@@ -119,11 +123,7 @@ function renderWaitingSummary() {
         'pendente'
       )}`;
     } else {
-      const base = `${pluralize(total, 'jogo')} · ${pluralize(participantsCount, 'participante')}`;
-      statsEl.textContent =
-        myGames.length > 0
-          ? `${base} · ${pluralize(myGames.length, 'jogo')} de ${myGames[0].userName}`
-          : base;
+      statsEl.textContent = `${pluralize(total, 'jogo')} concorrendo no Concurso ${state.config.concurso}`;
     }
   }
 }
@@ -153,8 +153,8 @@ function renderPublishedDraw(resultado) {
 }
 
 function renderScoreSummary(resultado) {
-  const viewerUid = getEffectiveViewerUid();
-  const summary = summarizeResultados(state.jogos, resultado.dezenas, viewerUid);
+  const viewerUid = state.isAdmin ? getEffectiveViewerUid() : '';
+  const summary = summarizeResultados(getNumberedJogos(), resultado.dezenas, viewerUid);
 
   const senaEl = document.getElementById('res-count-sena');
   const quinaEl = document.getElementById('res-count-quina');
@@ -171,13 +171,20 @@ function renderScoreSummary(resultado) {
   }
 
   if (personalEl) {
+    if (!state.isAdmin) {
+      personalEl.classList.add('hidden');
+      personalEl.textContent = '';
+      return;
+    }
+
+    personalEl.classList.remove('hidden');
     if (!viewerUid) {
-      personalEl.textContent = 'Escolha seu nome na aba Jogos para destacar seus acertos aqui.';
+      personalEl.textContent = 'Selecione um participante na aba Jogos para destacar seus acertos aqui.';
     } else if (summary.myGamesCount === 0) {
       personalEl.textContent = 'Nenhum jogo encontrado para o participante selecionado.';
     } else {
       const viewerGame = state.jogos.find((j) => j.uid === viewerUid);
-      const label = viewerGame?.userName ? `Seu resumo (${viewerGame.userName})` : 'Seu resumo';
+      const label = viewerGame?.userName ? `Resumo (${viewerGame.userName})` : 'Seu resumo';
       personalEl.textContent = `${label}: ${pluralize(
         summary.myGamesCount,
         'jogo'
@@ -191,27 +198,98 @@ function renderRankedGames(resultado) {
   const listEl = document.getElementById('resultados-ranking-list');
   const emptyEl = document.getElementById('resultados-ranking-empty');
 
-  const hasUnpaid = state.jogos.some((j) => !j.pago);
-  const showPagosFilter = state.isAdmin || hasUnpaid;
-  if (!showPagosFilter && resultsFilter === 'pagos') {
-    resultsFilter = 'todos';
-  }
-
-  if (filterGroup) {
-    filterGroup.classList.toggle('grid-cols-3', showPagosFilter);
-    filterGroup.classList.toggle('grid-cols-2', !showPagosFilter);
-    filterGroup.querySelectorAll('button[data-rfilter]').forEach((btn) => {
-      const rf = btn.dataset.rfilter;
-      btn.classList.toggle('hidden', rf === 'pagos' && !showPagosFilter);
-      btn.setAttribute('aria-selected', rf === resultsFilter ? 'true' : 'false');
-    });
-  }
+  const numberedJogos = getNumberedJogos();
+  const viewerUid = state.isAdmin ? getEffectiveViewerUid() : '';
+  const summary = summarizeResultados(numberedJogos, resultado.dezenas, viewerUid);
+  const hitSet = new Set(resultado.dezenas.map(Number));
 
   if (!listEl || !emptyEl) return;
 
-  const viewerUid = getEffectiveViewerUid();
-  const summary = summarizeResultados(state.jogos, resultado.dezenas, viewerUid);
-  const hitSet = new Set(resultado.dezenas.map(Number));
+  const scoreStyles = {
+    sena: 'bg-emerald-700 text-white border-emerald-700',
+    quina: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+    quadra: 'bg-amber-100 text-amber-900 border-amber-300',
+    hit: 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-subtle)]',
+    none: 'bg-white text-[var(--text-muted)] border-[var(--border-subtle)]'
+  };
+
+  // Numbers-only ranking grid for participants (zero names, zero avatars, zero payment labels)
+  if (!state.isAdmin) {
+    filterGroup?.classList.add('hidden');
+    clearChildren(listEl);
+    listEl.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3';
+
+    if (summary.ranked.length === 0) {
+      emptyEl.classList.remove('hidden');
+      emptyEl.textContent = 'Nenhum jogo foi cadastrado neste bolão.';
+      return;
+    }
+
+    emptyEl.classList.add('hidden');
+
+    summary.ranked.forEach((jogo, idx) => {
+      const prize = getPrizeInfo(jogo.hits);
+      const rankBadge = createEl('span', {
+        className: `px-2.5 py-1 rounded-lg border font-bold type-sm tabular-nums shrink-0 ${scoreStyles[prize.tier]}`,
+        text: prize.label
+      });
+
+      const topRow = createEl('div', {
+        className: 'flex items-center justify-between gap-2',
+        children: [
+          createEl('div', {
+            className: 'flex items-center gap-2 min-w-0',
+            children: [
+              createEl('span', {
+                className: 'type-sm font-bold text-[var(--text-muted)] tabular-nums',
+                text: `#${idx + 1}`
+              }),
+              createEl('span', {
+                className: 'type-sm font-bold text-[var(--text-primary)] tabular-nums',
+                text: `Jogo ${String(jogo.numero).padStart(3, '0')}`
+              })
+            ]
+          }),
+          rankBadge
+        ]
+      });
+
+      const ballsRow = createEl('div', {
+        className: 'grid grid-cols-6 gap-1.5',
+        children: (jogo.dezenas || []).map((num) => {
+          const isHit = hitSet.has(Number(num));
+          return createEl('span', {
+            className: `dezena-pill dezena-pill--card w-full ${isHit ? 'dezena-pill--hit' : 'dezena-pill--dim'}`,
+            text: formatDezena(num)
+          });
+        })
+      });
+
+      listEl.appendChild(
+        createEl('article', {
+          className: `border rounded-2xl p-4 space-y-3 ${
+            jogo.hits >= 4
+              ? 'bg-emerald-50/40 border-emerald-300'
+              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
+          }`,
+          children: [topRow, ballsRow]
+        })
+      );
+    });
+    return;
+  }
+
+  // Admin full ranking view (with participant names, avatars, and filters)
+  if (filterGroup) {
+    filterGroup.classList.remove('hidden');
+    filterGroup.classList.add('grid-cols-3');
+    filterGroup.classList.remove('grid-cols-2');
+    filterGroup.querySelectorAll('button[data-rfilter]').forEach((btn) => {
+      const rf = btn.dataset.rfilter;
+      btn.classList.remove('hidden');
+      btn.setAttribute('aria-selected', rf === resultsFilter ? 'true' : 'false');
+    });
+  }
 
   const filtered = summary.ranked.filter((jogo) => {
     if (resultsFilter === 'meus') return jogo.isMine;
@@ -220,6 +298,7 @@ function renderRankedGames(resultado) {
   });
 
   clearChildren(listEl);
+  listEl.className = 'space-y-3';
 
   if (filtered.length === 0) {
     emptyEl.classList.remove('hidden');
@@ -227,7 +306,7 @@ function renderRankedGames(resultado) {
       state.jogos.length === 0
         ? 'Nenhum jogo foi cadastrado neste bolão.'
         : resultsFilter === 'meus' && !viewerUid
-          ? 'Escolha seu nome na aba Jogos para filtrar apenas os seus jogos.'
+          ? 'Selecione um participante na aba Jogos para filtrar apenas os seus jogos.'
           : 'Nenhum jogo encontrado com o filtro selecionado.';
     return;
   }
@@ -237,14 +316,6 @@ function renderRankedGames(resultado) {
   filtered.forEach((jogo, idx) => {
     const prize = getPrizeInfo(jogo.hits);
     const isPaid = Boolean(jogo.pago);
-
-    const scoreStyles = {
-      sena: 'bg-emerald-700 text-white border-emerald-700',
-      quina: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-      quadra: 'bg-amber-100 text-amber-900 border-amber-300',
-      hit: 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-subtle)]',
-      none: 'bg-white text-[var(--text-muted)] border-[var(--border-subtle)]'
-    };
 
     const safePhoto = sanitizePhotoUrl(jogo.userPhoto);
     const avatar = safePhoto
@@ -270,16 +341,12 @@ function renderRankedGames(resultado) {
       createEl('p', {
         className: 'font-semibold text-[var(--text-primary)] truncate',
         text: `${jogo.userName || 'Participante'}${jogo.isMine ? ' (você)' : ''}`
+      }),
+      createEl('p', {
+        className: `type-sm font-semibold ${isPaid ? 'text-emerald-800' : 'text-amber-900'}`,
+        text: isPaid ? 'Jogo pago' : 'Pagamento pendente'
       })
     ];
-    if (state.isAdmin || !isPaid) {
-      userTextChildren.push(
-        createEl('p', {
-          className: `type-sm font-semibold ${isPaid ? 'text-emerald-800' : 'text-amber-900'}`,
-          text: isPaid ? 'Jogo pago' : 'Pagamento pendente'
-        })
-      );
-    }
 
     const headerLeft = createEl('div', {
       className: 'flex items-center gap-2.5 min-w-0',

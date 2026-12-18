@@ -16,6 +16,7 @@ import {
   getPrizeInfo,
   groupJogosByPerson,
   mapPublicPresetToJogos,
+  matchesDezenasFilter,
   matchesParticipantSearch,
   parseBulkBetLines,
   parseDezenasInput,
@@ -341,4 +342,43 @@ test('mapPublicPresetToJogos maps public snapshot items cleanly without private 
   assert.deepEqual(mapped[0].dezenas, [5, 16, 27, 34, 43, 52]);
   assert.equal(mapped[0].chaveUnica, '05-16-27-34-43-52');
   assert.equal(mapped[0].origem, 'pdf-import:c3100');
+
+  const numbersOnly = mapPublicPresetToJogos(
+    [{ numero: 7, dezenas: [25, 6, 18, 7, 12, 11] }],
+    3100
+  );
+  assert.equal(numbersOnly.length, 1);
+  assert.equal(numbersOnly[0].numero, 7);
+  assert.equal(numbersOnly[0].userName, '');
+  assert.equal(numbersOnly[0].uid, '');
+  assert.deepEqual(numbersOnly[0].dezenas, [6, 7, 11, 12, 18, 25]);
+});
+
+test('matchesDezenasFilter filters by dezenas combination or #numero game index', () => {
+  const dezenas = [6, 7, 11, 12, 18, 25];
+  assert.equal(matchesDezenasFilter(dezenas, '', 1).matched, true);
+  const multi = matchesDezenasFilter(dezenas, '06 11 25', 1);
+  assert.equal(multi.matched, true);
+  assert.deepEqual([...multi.queryNumbers], [6, 11, 25]);
+  assert.equal(matchesDezenasFilter(dezenas, '6, 18', 1).matched, true);
+  assert.equal(matchesDezenasFilter(dezenas, '06 60', 1).matched, false);
+  assert.equal(matchesDezenasFilter(dezenas, '#1', 1).matched, true);
+  assert.equal(matchesDezenasFilter(dezenas, '#001', 1).matched, true);
+  assert.equal(matchesDezenasFilter(dezenas, '#42', 1).matched, false);
+  assert.equal(matchesDezenasFilter(dezenas, '99', 1).matched, false);
+});
+
+test('jogos-publicos.json contains 164 valid games with zero participant names', () => {
+  const raw = fs.readFileSync(path.resolve('public/data/jogos-publicos.json'), 'utf8');
+  const items = JSON.parse(raw);
+  assert.equal(items.length, 164);
+  items.forEach((item, idx) => {
+    assert.equal(item.numero, idx + 1);
+    assert.equal('userName' in item, false);
+    assert.equal('userEmail' in item, false);
+    assert.equal('uid' in item, false);
+    assert.equal(item.dezenas.length, 6);
+    assert.equal(new Set(item.dezenas).size, 6);
+    assert.ok(item.dezenas.every((n) => Number.isInteger(n) && n >= 1 && n <= 60));
+  });
 });

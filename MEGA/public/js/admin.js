@@ -155,7 +155,7 @@ export function initAdmin({ onToast, onConfirmToggleAberto, onConfirmBatchPay })
     const roster = computeParticipationRoster(state.jogos, PARTICIPANTES_CONFIRMADOS);
     const missing = roster.items.filter((i) => !i.hasBet).map((i) => i.name);
     if (missing.length === 0) {
-      onToast('Todos os 26 participantes já apostaram!', 'success');
+      onToast(`Todos os ${PARTICIPANTES_CONFIRMADOS.length} participantes já apostaram!`, 'success');
       return;
     }
     const ok = await copyToClipboard(`Faltam apostar (${missing.length}): ${missing.join(', ')}`);

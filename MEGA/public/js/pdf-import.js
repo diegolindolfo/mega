@@ -5,6 +5,7 @@
 import {
   collection,
   doc,
+  getDocs,
   writeBatch,
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
@@ -51,9 +52,10 @@ function loadTesseract() {
 /**
  * Initializes PDF/Image/Text import UI inside the Admin Dashboard.
  */
-export function initPdfImport({ onToast }) {
+export function initPdfImport({ onToast, onConfirmReplace }) {
   const fileInput = document.getElementById('pdf-import-file');
   const btnLoadPreset = document.getElementById('btn-import-preset-pdf');
+  const btnReplacePreset = document.getElementById('btn-import-replace-preset');
   const btnParseText = document.getElementById('btn-import-parse-text');
   const btnRunOcr = document.getElementById('btn-import-run-ocr');
   const btnAddEmptyRow = document.getElementById('btn-import-add-row');
@@ -69,6 +71,10 @@ export function initPdfImport({ onToast }) {
 
   btnLoadPreset?.addEventListener('click', async () => {
     await loadPresetBatch(onToast);
+  });
+
+  btnReplacePreset?.addEventListener('click', async () => {
+    await replaceDatabaseWithPresetBatch({ onToast, onConfirmReplace });
   });
 
   btnParseText?.addEventListener('click', () => {
@@ -291,12 +297,137 @@ async function loadPresetBatch(onToast) {
       pago: Boolean(item.pago),
       dezenasText: (item.dezenas || []).map(formatDezena).join(' ')
     }));
+    const uniqueParticipants = new Set(draftRows.map((r) => r.userName)).size;
     setImportStatus(
-      `Lote inicial carregado (${draftRows.length} jogos de 10 participantes). Confira e clique em "Cadastrar jogos válidos".`
+      `Lote carregado (${draftRows.length} jogos de ${uniqueParticipants} participantes). Confira e clique em "Cadastrar jogos válidos".`
     );
     renderPdfImportReview(onToast);
   } catch {
-    onToast('Não foi possível carregar o lote transcrito do PDF.', 'error');
+    onToast('Não foi possível carregar o lote oficial de jogos.', 'error');
+  }
+}
+
+async function replaceDatabaseWithPresetBatch({ onToast, onConfirmReplace }) {
+  if (!state.isAdmin || isImporting) return;
+
+  const btnReplace = document.getElementById('btn-import-replace-preset');
+  const expected = Number(state.config.dezenasPorJogo) || 6;
+
+  let presetItems = [];
+  try {
+    const resp = await fetch('/data/lote-pdf-inicial.json', { cache: 'no-store' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const rawItems = await resp.json();
+    presetItems = rawItems
+      .map((item) => {
+        const userName = String(item.userName || '').trim();
+        const parsed = parseDezenasInput((item.dezenas || []).join(' '), expected);
+        if (!userName || !parsed.valid) return null;
+        return {
+          uid: slugifyParticipantId(userName),
+          userName: userName.slice(0, 120),
+          celula: String(item.celula || '').trim().slice(0, 60),
+          pago: Boolean(item.pago),
+          dezenas: parsed.dezenas,
+          chaveUnica: buildChaveUnica(parsed.dezenas)
+        };
+      })
+      .filter(Boolean);
+
+    if (presetItems.length === 0) {
+      onToast('Nenhum jogo válido encontrado no lote oficial.', 'error');
+      return;
+    }
+  } catch {
+    onToast('Não foi possível carregar o lote oficial de jogos.', 'error');
+    return;
+  }
+
+  let existingSnap;
+  try {
+    existingSnap = await getDocs(collection(db, 'jogos'));
+  } catch {
+    onToast('Não foi possível consultar os jogos atuais no banco.', 'error');
+    return;
+  }
+
+  const existingDocs = existingSnap.docs;
+  if (onConfirmReplace) {
+    const confirmed = await onConfirmReplace({
+      existingCount: existingDocs.length,
+      newCount: presetItems.length
+    });
+    if (!confirmed) return;
+  }
+
+  isImporting = true;
+  if (btnReplace) {
+    btnReplace.disabled = true;
+    btnReplace.textContent = 'Substituindo banco...';
+  }
+  setImportStatus(
+    `Apagando ${existingDocs.length} jogo(s) anteriores e gravando ${presetItems.length} jogos oficiais...`
+  );
+  renderPdfImportReview(onToast);
+
+  try {
+    const chunkSize = 400;
+
+    // 1. Delete all previous bets from Firestore
+    for (let i = 0; i < existingDocs.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      const slice = existingDocs.slice(i, i + chunkSize);
+      for (const snapDoc of slice) {
+        batch.delete(snapDoc.ref);
+      }
+      await batch.commit();
+    }
+
+    // 2. Write all official bets from the updated batch
+    const origem = buildOrigemWithConcurso('pdf-import', state.config.concurso);
+    for (let i = 0; i < presetItems.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      const slice = presetItems.slice(i, i + chunkSize);
+      for (const item of slice) {
+        const ref = doc(collection(db, 'jogos'));
+        batch.set(ref, {
+          uid: item.uid,
+          userName: item.userName,
+          userEmail: item.celula ? `Célula ${item.celula}`.slice(0, 160) : '',
+          userPhoto: '',
+          dezenas: item.dezenas,
+          chaveUnica: item.chaveUnica,
+          pago: item.pago,
+          celula: item.celula,
+          origem,
+          createdAt: serverTimestamp()
+        });
+      }
+      await batch.commit();
+    }
+
+    draftRows = [];
+    setImportStatus(
+      `Banco atualizado: ${existingDocs.length} jogo(s) anteriores apagados e ${presetItems.length} jogos oficiais gravados.`
+    );
+    onToast(
+      `Banco atualizado com os ${presetItems.length} jogos oficiais!`,
+      'success'
+    );
+  } catch (err) {
+    const msg =
+      err?.code === 'permission-denied'
+        ? 'Permissão negada pelas regras do Firestore. Verifique se está logado como Admin.'
+        : 'Erro ao substituir os jogos no banco. Tente novamente.';
+    setImportStatus(msg);
+    onToast(msg, 'error');
+  } finally {
+    isImporting = false;
+    if (btnReplace) {
+      btnReplace.disabled = false;
+      btnReplace.textContent = 'Substituir banco pelos 164 jogos';
+    }
+    renderPdfImportReview(onToast);
   }
 }
 

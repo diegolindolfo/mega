@@ -1,5 +1,8 @@
 {
   "name": "Bolão Mega-Sena",
   "description": "Bolão Mega-Sena Web App com Firebase Auth, Firestore e Impressão A4",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

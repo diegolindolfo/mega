@@ -22,7 +22,7 @@
     <div id="loading-screen" class="min-h-dvh flex items-center justify-center p-6 no-print">
       <div class="text-center">
         <p class="type-body font-semibold text-[var(--text-primary)]">Carregando Bolão Mega-Sena...</p>
-        <p class="type-sm text-[var(--text-muted)] mt-1">Verificando sua sessão Google</p>
+        <p class="type-sm text-[var(--text-muted)] mt-1">Preparando os jogos do grupo</p>
       </div>
     </div>
 
@@ -116,8 +116,8 @@
 
           <!-- Desktop Single-Line Nav -->
           <nav id="main-nav" class="hidden md:inline-flex segmented-group shrink-0" aria-label="Seções do aplicativo">
-            <button type="button" class="segmented-item" data-view="apostas" aria-selected="true">
-              Apostas e jogos
+            <button id="nav-tab-apostas" type="button" class="segmented-item" data-view="apostas" aria-selected="true">
+              Jogos
             </button>
             <button type="button" class="segmented-item" data-view="resultados" aria-selected="false">
               Resultados
@@ -133,9 +133,20 @@
           <div class="flex items-center gap-2 shrink-0">
             <div id="header-user-info" class="flex items-center gap-2"></div>
             <button
+              id="btn-header-login"
+              type="button"
+              class="btn-transition touch-target gap-1.5 px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] type-sm font-semibold cursor-pointer"
+            >
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <span>Admin</span>
+            </button>
+            <button
               id="btn-logout"
               type="button"
-              class="btn-transition touch-target px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] type-sm font-semibold cursor-pointer"
+              class="hidden btn-transition touch-target px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] type-sm font-semibold cursor-pointer"
             >
               Sair
             </button>
@@ -291,6 +302,82 @@
                 ></select>
               </div>
 
+              <!-- Screenshot Auto-Fill Upload -->
+              <div
+                id="cartela-print-wrap"
+                class="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--bg-page)] p-3 space-y-2.5"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="type-sm font-semibold text-[var(--text-primary)]">
+                      Já fez o jogo? Envie o print
+                    </p>
+                    <p class="type-sm text-[var(--text-muted)]">
+                      Preenche as dezenas automaticamente (ou cole com Ctrl+V).
+                    </p>
+                  </div>
+                  <input
+                    id="cartela-print-file"
+                    type="file"
+                    accept="image/*"
+                    class="hidden"
+                  />
+                  <button
+                    id="btn-cartela-print"
+                    type="button"
+                    class="btn-transition touch-target inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-emerald-700/30 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 disabled:cursor-not-allowed text-emerald-900 font-semibold type-sm cursor-pointer shrink-0"
+                  >
+                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                      <circle cx="8.5" cy="10.5" r="1.5" />
+                      <path d="M21 15l-4.5-4.5L7 20" />
+                    </svg>
+                    <span>Enviar print</span>
+                  </button>
+                </div>
+
+                <div
+                  id="cartela-print-result"
+                  class="hidden pt-2.5 border-t border-[var(--border-subtle)] space-y-2.5"
+                >
+                  <div class="flex items-start gap-3">
+                    <img
+                      id="cartela-print-thumb"
+                      src=""
+                      alt="Prévia do print enviado"
+                      class="hidden w-14 h-14 object-cover rounded-lg border border-[var(--border-subtle)] shrink-0 bg-white"
+                    />
+                    <div class="min-w-0 flex-1 space-y-1">
+                      <p
+                        id="cartela-print-status"
+                        class="type-sm font-medium text-[var(--text-primary)] break-words"
+                        role="status"
+                        aria-live="polite"
+                      ></p>
+                      <div id="cartela-print-quick-actions" class="hidden flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          id="btn-cartela-print-save-one"
+                          type="button"
+                          class="btn-transition touch-target px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white font-semibold type-sm cursor-pointer"
+                        >
+                          Cadastrar agora
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      id="btn-cartela-print-close"
+                      type="button"
+                      aria-label="Fechar prévia do print"
+                      class="touch-target px-2.5 py-1.5 rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] type-sm font-semibold cursor-pointer shrink-0"
+                    >
+                      Fechar
+                    </button>
+                  </div>
+
+                  <div id="cartela-print-games" class="hidden space-y-2"></div>
+                </div>
+              </div>
+
               <div
                 id="cartela-preview"
                 class="hidden px-3 py-2 rounded-lg bg-[var(--bg-page)] border border-[var(--border-subtle)] flex flex-wrap items-center gap-2"
@@ -326,9 +413,58 @@
             <!-- Right: All Group Games -->
             <section id="panel-jogos" class="lg:col-span-7 space-y-3">
               <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4 space-y-3">
-                <div class="space-y-1">
-                  <h2 class="type-heading font-bold text-[var(--text-primary)]">Jogos</h2>
-                  <p id="jogos-summary-inline" class="type-sm text-[var(--text-muted)] tabular-nums">0 jogos</p>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="space-y-0.5 min-w-0">
+                    <h2 class="type-heading font-bold text-[var(--text-primary)]">Jogos do bolão</h2>
+                    <p id="jogos-summary-inline" class="type-sm text-[var(--text-muted)] tabular-nums">0 jogos</p>
+                  </div>
+                  <button
+                    id="btn-jogos-toggle-all"
+                    type="button"
+                    class="hidden btn-transition touch-target px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] type-sm font-semibold cursor-pointer shrink-0"
+                  >
+                    Expandir todos
+                  </button>
+                </div>
+
+                <!-- Quick Participant Finder -->
+                <div id="jogos-quick-find" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div class="min-w-0">
+                    <label for="jogos-my-name-select" class="block type-sm font-semibold text-[var(--text-primary)] mb-1">
+                      Seus números
+                    </label>
+                    <select
+                      id="jogos-my-name-select"
+                      aria-label="Escolher seu nome para destacar seus jogos"
+                      class="w-full px-3 py-2.5 rounded-lg border border-emerald-300 bg-emerald-50/50 text-[var(--text-primary)] font-medium type-body cursor-pointer"
+                    >
+                      <option value="">Escolha seu nome...</option>
+                    </select>
+                  </div>
+
+                  <div class="min-w-0">
+                    <label for="jogos-search-input" class="block type-sm font-semibold text-[var(--text-primary)] mb-1">
+                      Ver jogos de outra pessoa
+                    </label>
+                    <div class="relative flex items-center">
+                      <input
+                        id="jogos-search-input"
+                        type="search"
+                        placeholder="Digite um nome..."
+                        aria-label="Buscar participante por nome"
+                        autocomplete="off"
+                        class="w-full pl-3 pr-9 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] type-body"
+                      />
+                      <button
+                        id="btn-jogos-search-clear"
+                        type="button"
+                        aria-label="Limpar busca"
+                        class="hidden absolute right-1.5 w-8 h-8 rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] font-bold type-body flex items-center justify-center cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 <div id="jogos-filter-group" class="segmented-group--grid grid-cols-4" role="tablist" aria-label="Filtrar jogos">
@@ -376,7 +512,14 @@
                 type="button"
                 class="btn-transition touch-target w-full sm:w-auto px-5 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-body cursor-pointer"
               >
-                Voltar para apostas
+                Ver jogos
+              </button>
+              <button
+                id="btn-resultados-check-now"
+                type="button"
+                class="btn-transition touch-target w-full sm:w-auto px-4 py-2.5 rounded-lg border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
+              >
+                Conferir sorteio agora
               </button>
               <button
                 id="btn-resultados-ir-admin"
@@ -529,7 +672,7 @@
             <div id="dash-ledger-list"></div>
           </div>
 
-          <!-- Confirmed Participants Roster (26) -->
+          <!-- Confirmed Participants Roster (33) -->
           <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -569,7 +712,14 @@
                   type="button"
                   class="btn-transition touch-target px-4 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
                 >
-                  Carregar 46 jogos do lote inicial
+                  Carregar 164 jogos do lote inicial
+                </button>
+                <button
+                  id="btn-import-replace-preset"
+                  type="button"
+                  class="btn-transition touch-target px-4 py-2.5 rounded-lg border border-red-300 bg-red-50 hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed text-red-900 font-semibold type-sm cursor-pointer"
+                >
+                  Substituir banco pelos 164 jogos
                 </button>
                 <button
                   id="btn-import-run-ocr"

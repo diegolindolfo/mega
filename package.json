@@ -8,10 +8,11 @@
     "dev": "node server.js",
     "start": "node server.js",
     "build": "tailwindcss --cwd ./MEGA -i ./src/input.css -o ./public/css/styles.css --minify",
-    "lint": "node -e \"import('node:fs').then(async fs => { const cp = await import('node:child_process'); const files = ['server.js', ...fs.readdirSync('MEGA/public/js').filter(f => f.endsWith('.js')).map(f => 'MEGA/public/js/' + f)]; for (const f of files) cp.execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' }); })\"",
+    "lint": "node -e \"import('node:fs').then(async fs => { const cp = await import('node:child_process'); const files = ['server.js', 'server-extract.js', ...fs.readdirSync('MEGA/public/js').filter(f => f.endsWith('.js')).map(f => 'MEGA/public/js/' + f)]; for (const f of files) cp.execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' }); })\"",
     "test": "node --test server.test.mjs && npm --prefix MEGA test"
   },
   "dependencies": {
+    "@google/genai": "^3.11.1",
     "express": "^5.1.0"
   },
   "devDependencies": {

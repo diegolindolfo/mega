@@ -11,17 +11,29 @@ import {
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import { db, DEFAULT_BOLAO_CONFIG, isAdminUser, isRootAdminUser } from './firebase-config.js';
-import { filterJogosForConcurso } from './utils.js';
+import { filterJogosForConcurso, mapPublicPresetToJogos } from './utils.js';
+import { fetchResultadoEmCascata } from './resultados.js';
 
+const SELECTED_PARTICIPANT_KEY = 'bolao_meu_nome_uid';
 const listeners = new Set();
 let unsubConfig = null;
 let unsubJogos = null;
 let autoSeededOnce = false;
+let publicResultAttemptedConcurso = null;
+
+function readSavedParticipantUid() {
+  try {
+    return window.localStorage.getItem(SELECTED_PARTICIPANT_KEY) || '';
+  } catch {
+    return '';
+  }
+}
 
 export const state = {
   user: null,
   isAdmin: false,
   isRootAdmin: false,
+  publicMode: false,
   loadingAuth: true,
   loadingData: false,
   configExists: false,
@@ -31,9 +43,11 @@ export const state = {
   otherContestCount: 0,
   legacyHiddenCount: 0,
   includeLegacyJogos: false,
+  selectedParticipantUid: readSavedParticipantUid(),
+  jogosSearchQuery: '',
   filter: 'todos', // 'todos' | 'meus' | 'pagos' | 'pendentes'
   activeView: 'apostas', // 'apostas' | 'resultados' | 'admin' | 'print'
-  mobileApostasTab: 'cartela', // 'cartela' | 'jogos'
+  mobileApostasTab: 'jogos', // 'cartela' | 'jogos'
   printOptions: {
     onlyPaid: true,
     showName: true,
@@ -41,6 +55,43 @@ export const state = {
     density: '2col' // '2col' | '1col'
   }
 };
+
+/**
+ * Returns the UID representing "you" for pinning, "Meus jogos", and Results summary.
+ * Works both for unauthenticated visitors (via saved name) and signed-in users.
+ */
+export function getEffectiveViewerUid() {
+  if (state.user?.uid) {
+    const hasOwnGames = state.jogos.some((j) => j.uid === state.user.uid);
+    if (hasOwnGames || !state.selectedParticipantUid) {
+      return state.user.uid;
+    }
+  }
+  return state.selectedParticipantUid || '';
+}
+
+export function setSelectedParticipantUid(uid) {
+  const clean = String(uid || '').trim();
+  state.selectedParticipantUid = clean;
+  try {
+    if (clean) {
+      window.localStorage.setItem(SELECTED_PARTICIPANT_KEY, clean);
+    } else {
+      window.localStorage.removeItem(SELECTED_PARTICIPANT_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+  if (!clean && state.filter === 'meus' && !state.user?.uid) {
+    state.filter = 'todos';
+  }
+  notifyState();
+}
+
+export function setJogosSearchQuery(queryText) {
+  state.jogosSearchQuery = String(queryText || '');
+  notifyState();
+}
 
 export function syncActiveJogos() {
   const result = filterJogosForConcurso(state.allJogos, state.config.concurso, {
@@ -81,7 +132,7 @@ export function setActiveView(view, mobileTab) {
     state.activeView = view;
   }
   if (mobileTab === 'cartela' || mobileTab === 'jogos') {
-    state.mobileApostasTab = mobileTab;
+    state.mobileApostasTab = !state.isAdmin && mobileTab === 'cartela' ? 'jogos' : mobileTab;
   }
   notifyState();
 }
@@ -100,6 +151,7 @@ export function stopRealtimeListeners() {
     unsubJogos();
     unsubJogos = null;
   }
+  state.publicMode = false;
   state.allJogos = [];
   state.jogos = [];
   state.otherContestCount = 0;
@@ -111,10 +163,103 @@ export function stopRealtimeListeners() {
 }
 
 /**
+ * Loads the public read-only official games list so participants can check
+ * their numbers, everyone else's numbers, and draw results with zero login friction.
+ */
+export async function loadPublicSnapshot(onError) {
+  stopRealtimeListeners();
+  state.publicMode = true;
+  state.loadingData = true;
+  state.mobileApostasTab = 'jogos';
+  notifyState();
+
+  try {
+    const response = await fetch('/data/lote-pdf-inicial.json', { cache: 'no-store' });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const items = await response.json();
+    // Guard against race if user signed in while snapshot was loading
+    if (state.user) return;
+
+    state.config = {
+      ...DEFAULT_BOLAO_CONFIG,
+      chavePix: '',
+      pixTitular: '',
+      pixBanco: ''
+    };
+    state.configExists = true;
+    state.allJogos = mapPublicPresetToJogos(items, state.config.concurso);
+    syncActiveJogos();
+    state.loadingData = false;
+    notifyState();
+
+    // Non-blocking best-effort lookup for official Caixa draw result
+    tryLoadPublicResultado();
+  } catch (err) {
+    if (state.user) return;
+    state.loadingData = false;
+    notifyState();
+    if (onError) onError('Não foi possível carregar os jogos do bolão.', err);
+  }
+}
+
+/**
+ * Attempts to fetch the official Mega-Sena draw result via same-origin server proxy
+ * (avoiding third-party browser CORS errors). Silently stays in waiting state if unpublished.
+ * @param {boolean} [force=false]
+ * @returns {Promise<{ found: boolean, resultado?: object }>}
+ */
+export async function tryLoadPublicResultado(force = false) {
+  const concurso = Number(state.config?.concurso);
+  if (!Number.isInteger(concurso) || concurso < 1) return { found: false };
+  if (!force && publicResultAttemptedConcurso === concurso) {
+    return { found: Boolean(state.config?.resultado) };
+  }
+  if (!force && state.config?.resultado && Number(state.config.resultado.concurso) === concurso) {
+    return { found: true, resultado: state.config.resultado };
+  }
+
+  publicResultAttemptedConcurso = concurso;
+  try {
+    const response = await fetch(`/api/resultado/${concurso}`, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store'
+    });
+    if (response.ok) {
+      const data = await response.json();
+      if (data?.found && data.resultado && Number(data.resultado.concurso) === Number(state.config?.concurso)) {
+        state.config = { ...state.config, resultado: data.resultado };
+        notifyState();
+        return { found: true, resultado: data.resultado };
+      }
+      return { found: false };
+    }
+  } catch {
+    // Fallback only on explicit manual click if server proxy is unavailable (e.g. Firebase Hosting)
+  }
+
+  if (force) {
+    try {
+      const resultado = await fetchResultadoEmCascata(concurso);
+      if (resultado && Number(resultado.concurso) === Number(state.config?.concurso)) {
+        state.config = { ...state.config, resultado };
+        notifyState();
+        return { found: true, resultado };
+      }
+    } catch {
+      // Draw not yet published
+    }
+  }
+  return { found: false };
+}
+
+/**
  * Starts real-time Firestore listeners for config/bolaoAtual and jogos collection.
  */
 export function startRealtimeListeners(onError) {
   stopRealtimeListeners();
+  state.publicMode = false;
   state.loadingData = true;
   notifyState();
 
@@ -144,6 +289,9 @@ export function startRealtimeListeners(onError) {
             if (onError) onError('Não foi possível inicializar a configuração padrão.', err);
           }
         }
+      }
+      if (!state.isAdmin && state.mobileApostasTab === 'cartela') {
+        state.mobileApostasTab = 'jogos';
       }
       syncActiveJogos();
       state.loadingData = false;
@@ -175,8 +323,16 @@ export function setAuthUser(user) {
   state.isAdmin = isAdminUser(user, state.config);
   state.isRootAdmin = isRootAdminUser(user);
   state.loadingAuth = false;
-  if (!state.isAdmin && (state.activeView === 'admin' || state.activeView === 'print')) {
-    state.activeView = 'apostas';
+  if (!state.isAdmin) {
+    if (state.activeView === 'admin' || state.activeView === 'print') {
+      state.activeView = 'apostas';
+    }
+    state.mobileApostasTab = 'jogos';
+    if (state.filter === 'pagos' || state.filter === 'pendentes') {
+      state.filter = 'todos';
+    }
+  } else {
+    state.mobileApostasTab = 'cartela';
   }
   notifyState();
 }

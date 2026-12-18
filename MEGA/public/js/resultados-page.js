@@ -1,7 +1,12 @@
 /**
  * Dedicated, easy-to-read Results view for all participants (RF-05).
  */
-import { setActiveView, state } from './store.js';
+import {
+  getEffectiveViewerUid,
+  setActiveView,
+  state,
+  tryLoadPublicResultado
+} from './store.js';
 import { getActiveResultado } from './jogos.js';
 import {
   clearChildren,
@@ -19,7 +24,7 @@ let resultsFilter = 'todos'; // 'todos' | 'meus' | 'pagos'
 /**
  * Initializes filter controls and navigation buttons on the Resultados page.
  */
-export function initResultadosPage() {
+export function initResultadosPage(onToast) {
   const filterGroup = document.getElementById('resultados-filter-group');
   filterGroup?.addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-rfilter]');
@@ -29,11 +34,28 @@ export function initResultadosPage() {
   });
 
   document.getElementById('btn-resultados-ir-apostas')?.addEventListener('click', () => {
-    setActiveView('apostas');
+    setActiveView('apostas', state.isAdmin ? undefined : 'jogos');
   });
 
   document.getElementById('btn-resultados-ir-admin')?.addEventListener('click', () => {
     setActiveView('admin');
+  });
+
+  const btnCheckNow = document.getElementById('btn-resultados-check-now');
+  btnCheckNow?.addEventListener('click', async () => {
+    btnCheckNow.disabled = true;
+    btnCheckNow.textContent = 'Consultando...';
+    try {
+      const { found } = await tryLoadPublicResultado(true);
+      if (found) {
+        onToast?.('Resultado oficial carregado!', 'success');
+      } else {
+        onToast?.(`Concurso ${state.config.concurso} ainda não foi divulgado pela Caixa.`, 'info');
+      }
+    } finally {
+      btnCheckNow.disabled = false;
+      btnCheckNow.textContent = 'Conferir sorteio agora';
+    }
   });
 }
 
@@ -44,11 +66,15 @@ export function renderResultadosPage() {
   const waitingCard = document.getElementById('resultados-waiting');
   const publishedWrap = document.getElementById('resultados-published');
   const btnGoAdmin = document.getElementById('btn-resultados-ir-admin');
+  const btnGoApostas = document.getElementById('btn-resultados-ir-apostas');
 
   if (!waitingCard || !publishedWrap) return;
 
   if (btnGoAdmin) {
     btnGoAdmin.classList.toggle('hidden', !state.isAdmin);
+  }
+  if (btnGoApostas) {
+    btnGoApostas.textContent = state.isAdmin ? 'Voltar para apostas' : 'Ver jogos';
   }
 
   const resultado = getActiveResultado();
@@ -75,19 +101,30 @@ function renderWaitingSummary() {
   const total = state.jogos.length;
   const pagos = state.jogos.filter((j) => Boolean(j.pago)).length;
   const pendentes = total - pagos;
+  const participantsCount = new Set(state.jogos.map((j) => j.uid || j.userName)).size;
+  const viewerUid = getEffectiveViewerUid();
+  const myGames = viewerUid ? state.jogos.filter((j) => j.uid === viewerUid) : [];
 
   if (titleEl) {
     titleEl.textContent = `Concurso ${state.config.concurso} aguardando sorteio`;
   }
   if (descEl) {
     descEl.textContent =
-      'As dezenas sorteadas e o ranking de acertos aparecerão aqui assim que o resultado for publicado.';
+      'As dezenas sorteadas e o ranking de acertos aparecerão aqui assim que o resultado oficial for divulgado.';
   }
   if (statsEl) {
-    statsEl.textContent = `${pluralize(total, 'jogo')} · ${pluralize(pagos, 'pago')} · ${pluralize(
-      pendentes,
-      'pendente'
-    )}`;
+    if (state.isAdmin) {
+      statsEl.textContent = `${pluralize(total, 'jogo')} · ${pluralize(pagos, 'pago')} · ${pluralize(
+        pendentes,
+        'pendente'
+      )}`;
+    } else {
+      const base = `${pluralize(total, 'jogo')} · ${pluralize(participantsCount, 'participante')}`;
+      statsEl.textContent =
+        myGames.length > 0
+          ? `${base} · ${pluralize(myGames.length, 'jogo')} de ${myGames[0].userName}`
+          : base;
+    }
   }
 }
 
@@ -116,7 +153,8 @@ function renderPublishedDraw(resultado) {
 }
 
 function renderScoreSummary(resultado) {
-  const summary = summarizeResultados(state.jogos, resultado.dezenas, state.user?.uid);
+  const viewerUid = getEffectiveViewerUid();
+  const summary = summarizeResultados(state.jogos, resultado.dezenas, viewerUid);
 
   const senaEl = document.getElementById('res-count-sena');
   const quinaEl = document.getElementById('res-count-quina');
@@ -133,10 +171,14 @@ function renderScoreSummary(resultado) {
   }
 
   if (personalEl) {
-    if (summary.myGamesCount === 0) {
-      personalEl.textContent = 'Você não registrou apostas neste concurso.';
+    if (!viewerUid) {
+      personalEl.textContent = 'Escolha seu nome na aba Jogos para destacar seus acertos aqui.';
+    } else if (summary.myGamesCount === 0) {
+      personalEl.textContent = 'Nenhum jogo encontrado para o participante selecionado.';
     } else {
-      personalEl.textContent = `Seu resumo: ${pluralize(
+      const viewerGame = state.jogos.find((j) => j.uid === viewerUid);
+      const label = viewerGame?.userName ? `Seu resumo (${viewerGame.userName})` : 'Seu resumo';
+      personalEl.textContent = `${label}: ${pluralize(
         summary.myGamesCount,
         'jogo'
       )} · melhor marca: ${pluralize(summary.myBestHits, 'acerto')}.`;
@@ -149,15 +191,26 @@ function renderRankedGames(resultado) {
   const listEl = document.getElementById('resultados-ranking-list');
   const emptyEl = document.getElementById('resultados-ranking-empty');
 
+  const hasUnpaid = state.jogos.some((j) => !j.pago);
+  const showPagosFilter = state.isAdmin || hasUnpaid;
+  if (!showPagosFilter && resultsFilter === 'pagos') {
+    resultsFilter = 'todos';
+  }
+
   if (filterGroup) {
+    filterGroup.classList.toggle('grid-cols-3', showPagosFilter);
+    filterGroup.classList.toggle('grid-cols-2', !showPagosFilter);
     filterGroup.querySelectorAll('button[data-rfilter]').forEach((btn) => {
-      btn.setAttribute('aria-selected', btn.dataset.rfilter === resultsFilter ? 'true' : 'false');
+      const rf = btn.dataset.rfilter;
+      btn.classList.toggle('hidden', rf === 'pagos' && !showPagosFilter);
+      btn.setAttribute('aria-selected', rf === resultsFilter ? 'true' : 'false');
     });
   }
 
   if (!listEl || !emptyEl) return;
 
-  const summary = summarizeResultados(state.jogos, resultado.dezenas, state.user?.uid);
+  const viewerUid = getEffectiveViewerUid();
+  const summary = summarizeResultados(state.jogos, resultado.dezenas, viewerUid);
   const hitSet = new Set(resultado.dezenas.map(Number));
 
   const filtered = summary.ranked.filter((jogo) => {
@@ -173,7 +226,9 @@ function renderRankedGames(resultado) {
     emptyEl.textContent =
       state.jogos.length === 0
         ? 'Nenhum jogo foi cadastrado neste bolão.'
-        : 'Nenhum jogo encontrado com o filtro selecionado.';
+        : resultsFilter === 'meus' && !viewerUid
+          ? 'Escolha seu nome na aba Jogos para filtrar apenas os seus jogos.'
+          : 'Nenhum jogo encontrado com o filtro selecionado.';
     return;
   }
 
@@ -198,8 +253,11 @@ function renderRankedGames(resultado) {
           attrs: { src: safePhoto, alt: jogo.userName || 'Participante', referrerpolicy: 'no-referrer' }
         })
       : createEl('div', {
-          className:
-            'w-8 h-8 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold type-sm flex items-center justify-center border border-[var(--border-subtle)] shrink-0',
+          className: `w-8 h-8 rounded-full font-bold type-sm flex items-center justify-center border shrink-0 ${
+            jogo.isMine
+              ? 'bg-emerald-700 text-white border-emerald-700'
+              : 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-subtle)]'
+          }`,
           text: getInitials(jogo.userName)
         });
 
@@ -207,6 +265,21 @@ function renderRankedGames(resultado) {
       className: `px-3 py-1.5 rounded-lg border font-bold type-sm tabular-nums shrink-0 ${scoreStyles[prize.tier]}`,
       text: prize.label
     });
+
+    const userTextChildren = [
+      createEl('p', {
+        className: 'font-semibold text-[var(--text-primary)] truncate',
+        text: `${jogo.userName || 'Participante'}${jogo.isMine ? ' (você)' : ''}`
+      })
+    ];
+    if (state.isAdmin || !isPaid) {
+      userTextChildren.push(
+        createEl('p', {
+          className: `type-sm font-semibold ${isPaid ? 'text-emerald-800' : 'text-amber-900'}`,
+          text: isPaid ? 'Jogo pago' : 'Pagamento pendente'
+        })
+      );
+    }
 
     const headerLeft = createEl('div', {
       className: 'flex items-center gap-2.5 min-w-0',
@@ -218,16 +291,7 @@ function renderRankedGames(resultado) {
         avatar,
         createEl('div', {
           className: 'min-w-0',
-          children: [
-            createEl('p', {
-              className: 'font-semibold text-[var(--text-primary)] truncate',
-              text: `${jogo.userName || 'Participante'}${jogo.isMine ? ' (você)' : ''}`
-            }),
-            createEl('p', {
-              className: `type-sm font-semibold ${isPaid ? 'text-emerald-800' : 'text-amber-900'}`,
-              text: isPaid ? 'Jogo pago' : 'Pagamento pendente'
-            })
-          ]
+          children: userTextChildren
         })
       ]
     });
@@ -249,8 +313,12 @@ function renderRankedGames(resultado) {
     });
 
     const card = createEl('article', {
-      className: `bg-[var(--bg-surface)] border rounded-xl p-4 ${
-        jogo.hits >= 4 ? 'border-emerald-300' : 'border-[var(--border-subtle)]'
+      className: `border rounded-xl p-4 ${
+        jogo.isMine
+          ? 'bg-emerald-50/50 border-emerald-300'
+          : jogo.hits >= 4
+            ? 'bg-[var(--bg-surface)] border-emerald-300'
+            : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
       }`,
       children: [topRow, ballsRow]
     });

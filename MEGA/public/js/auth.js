@@ -7,7 +7,12 @@ import {
   signOut
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 import { auth, googleProvider } from './firebase-config.js';
-import { setAuthUser, startRealtimeListeners, stopRealtimeListeners } from './store.js';
+import {
+  loadPublicSnapshot,
+  setAuthUser,
+  startRealtimeListeners,
+  stopRealtimeListeners
+} from './store.js';
 
 /**
  * Initiates Google sign-in via popup with friendly pt-BR error messages.
@@ -42,6 +47,7 @@ export async function logoutUser() {
 
 /**
  * Observes authentication state and manages Firestore real-time subscriptions.
+ * When unauthenticated, automatically loads the public official games snapshot.
  * @param {(message: string, err?: unknown) => void} onError
  */
 export function initAuthObserver(onError) {
@@ -50,7 +56,7 @@ export function initAuthObserver(onError) {
     if (user) {
       startRealtimeListeners(onError);
     } else {
-      stopRealtimeListeners();
+      loadPublicSnapshot(onError);
     }
   });
 }

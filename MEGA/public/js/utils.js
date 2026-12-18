@@ -807,3 +807,55 @@ export function filterJogosForConcurso(
   return { jogos, otherContestCount, legacyHiddenCount };
 }
 
+/**
+ * Checks whether a participant name matches a user search query
+ * (accent-insensitive and tolerant to doubled-letter variants like Rayane / Rayanne).
+ * @param {string} userName
+ * @param {string} query
+ * @returns {boolean}
+ */
+export function matchesParticipantSearch(userName, query) {
+  const cleanQuery = normalizeNameToken(query);
+  if (!cleanQuery) return true;
+  const cleanName = normalizeNameToken(userName);
+  if (cleanName.includes(cleanQuery)) return true;
+
+  const fuzzyQuery = normalizeFuzzyToken(query);
+  const fuzzyName = normalizeFuzzyToken(userName);
+  return Boolean(fuzzyQuery && fuzzyName.includes(fuzzyQuery));
+}
+
+/**
+ * Maps public preset bet items (name + dezenas + pago) into standard app jogo objects
+ * without exposing any private fields (emails or PIX keys).
+ * @param {Array<{ userName: string, celula?: string, pago?: boolean, dezenas: number[] }>} items
+ * @param {number} concurso
+ * @returns {Array<object>}
+ */
+export function mapPublicPresetToJogos(items, concurso) {
+  if (!Array.isArray(items)) return [];
+  const origem = buildOrigemWithConcurso('pdf-import', concurso);
+  const result = [];
+
+  items.forEach((item, idx) => {
+    if (!item || !Array.isArray(item.dezenas) || item.dezenas.length < 6) return;
+    const dezenas = sortDezenas(item.dezenas);
+    const userName = String(item.userName || 'Participante').trim();
+    result.push({
+      id: `pub-${idx + 1}`,
+      uid: slugifyParticipantId(userName),
+      userName,
+      userEmail: '',
+      userPhoto: '',
+      celula: String(item.celula || '').trim(),
+      dezenas,
+      chaveUnica: buildChaveUnica(dezenas),
+      pago: Boolean(item.pago),
+      origem
+    });
+  });
+
+  return result;
+}
+
+

@@ -15,6 +15,8 @@ import {
   generateSurpresinha,
   getPrizeInfo,
   groupJogosByPerson,
+  mapPublicPresetToJogos,
+  matchesParticipantSearch,
   parseBulkBetLines,
   parseDezenasInput,
   pluralize,
@@ -200,10 +202,10 @@ test('resolveAdminRole distinguishes root admin, dynamic admin, and regular user
   });
 });
 
-test('lote-pdf-inicial.json contains 46 valid Mega-Sena bets from the initial batch', () => {
+test('lote-pdf-inicial.json contains 164 valid Mega-Sena bets from the updated batch', () => {
   const raw = fs.readFileSync(path.resolve('public/data/lote-pdf-inicial.json'), 'utf8');
   const items = JSON.parse(raw);
-  assert.equal(items.length, 46);
+  assert.equal(items.length, 164);
   for (const item of items) {
     assert.ok(item.userName && typeof item.userName === 'string');
     assert.equal(typeof item.pago, 'boolean');
@@ -314,4 +316,29 @@ test('buildOrigemWithConcurso, extractConcursoFromJogo, and filterJogosForConcur
   const on3101WithLegacy = filterJogosForConcurso(allJogos, 3101, { includeLegacy: true });
   assert.deepEqual(on3101WithLegacy.jogos.map((j) => j.id), ['legacy-1', 'c3101-1', 'c3101-2']);
   assert.equal(on3101WithLegacy.legacyHiddenCount, 0);
+});
+
+test('matchesParticipantSearch matches accents, partial names, and fuzzy letter variants', () => {
+  assert.equal(matchesParticipantSearch('CECÍLIA', 'cecilia'), true);
+  assert.equal(matchesParticipantSearch('RAYANNE', 'rayane'), true);
+  assert.equal(matchesParticipantSearch('MARIA LINHARES', 'linha'), true);
+  assert.equal(matchesParticipantSearch('IVANA', ''), true);
+  assert.equal(matchesParticipantSearch('IVANA', 'diego'), false);
+});
+
+test('mapPublicPresetToJogos maps public snapshot items cleanly without private fields', () => {
+  const mapped = mapPublicPresetToJogos(
+    [
+      { userName: 'CECÍLIA', pago: true, dezenas: [52, 5, 43, 16, 34, 27] },
+      { userName: 'INVALID', pago: true, dezenas: [1, 2] }
+    ],
+    3100
+  );
+  assert.equal(mapped.length, 1);
+  assert.equal(mapped[0].id, 'pub-1');
+  assert.equal(mapped[0].uid, 'ext-cecilia');
+  assert.equal(mapped[0].userEmail, '');
+  assert.deepEqual(mapped[0].dezenas, [5, 16, 27, 34, 43, 52]);
+  assert.equal(mapped[0].chaveUnica, '05-16-27-34-43-52');
+  assert.equal(mapped[0].origem, 'pdf-import:c3100');
 });

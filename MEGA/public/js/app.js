@@ -125,13 +125,6 @@ function renderShell() {
   }
 
   loadingScreen?.classList.add('hidden');
-
-  if (!state.user) {
-    loginScreen?.classList.remove('hidden');
-    appShell?.classList.add('hidden');
-    return;
-  }
-
   loginScreen?.classList.add('hidden');
   appShell?.classList.remove('hidden');
 
@@ -149,19 +142,42 @@ function renderShell() {
   viewAdmin?.classList.toggle('hidden', state.activeView !== 'admin' || !state.isAdmin);
   viewPrint?.classList.toggle('hidden', state.activeView !== 'print' || !state.isAdmin);
 
-  // Mobile/Tablet sub-tab toggling inside Apostas (Desktop lg: keeps both side-by-side)
+  // Regular participants only view games & results — hide Cartela & expand Jogos full-width
   const panelCartela = document.getElementById('panel-cartela');
   const panelJogos = document.getElementById('panel-jogos');
-  if (panelCartela && panelJogos) {
-    const showCartelaMobile = state.mobileApostasTab === 'cartela';
-    panelCartela.classList.toggle('hidden', !showCartelaMobile);
-    panelCartela.classList.add('lg:block');
-    panelJogos.classList.toggle('hidden', showCartelaMobile);
-    panelJogos.classList.add('lg:block');
+  const tabletSwitchWrap = document.getElementById('tablet-apostas-switch')?.parentElement;
+  if (tabletSwitchWrap) {
+    tabletSwitchWrap.classList.toggle('md:flex', state.isAdmin);
+    tabletSwitchWrap.classList.toggle('hidden', true);
   }
 
-  renderCartela();
-  renderClaimBanner();
+  if (panelCartela && panelJogos) {
+    if (!state.isAdmin) {
+      panelCartela.classList.add('hidden');
+      panelCartela.classList.remove('lg:block');
+      panelJogos.classList.remove('hidden', 'lg:col-span-7');
+      panelJogos.classList.add('lg:col-span-12', 'lg:block');
+    } else {
+      const showCartelaMobile = state.mobileApostasTab === 'cartela';
+      panelCartela.classList.toggle('hidden', !showCartelaMobile);
+      panelCartela.classList.add('lg:block');
+      panelJogos.classList.toggle('hidden', showCartelaMobile);
+      panelJogos.classList.remove('lg:col-span-12');
+      panelJogos.classList.add('lg:col-span-7', 'lg:block');
+    }
+  }
+
+  if (state.isAdmin) {
+    renderCartela();
+  }
+
+  const claimBanner = document.getElementById('claim-profile-banner');
+  if (state.isAdmin) {
+    renderClaimBanner();
+  } else {
+    claimBanner?.classList.add('hidden');
+  }
+
   renderJogos({
     onToast: showToast,
     onConfirmDelete: (jogo) =>
@@ -196,6 +212,8 @@ function renderHeader() {
   const subtitleEl = document.getElementById('header-bolao-meta');
   const statusEl = document.getElementById('header-status-pill');
   const userContainer = document.getElementById('header-user-info');
+  const btnHeaderLogin = document.getElementById('btn-header-login');
+  const btnLogout = document.getElementById('btn-logout');
 
   if (titleEl) {
     titleEl.textContent = state.config.titulo || 'Mega da Virada 2026';
@@ -208,52 +226,65 @@ function renderHeader() {
     subtitleEl.textContent = `Concurso ${state.config.concurso}${drawSuffix}`;
   }
   if (statusEl) {
-    const aberto = Boolean(state.config.aberto);
-    statusEl.textContent = aberto ? 'Aberto' : 'Fechado';
-    statusEl.className = aberto
-      ? 'inline-flex items-center px-2.5 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 type-sm font-semibold'
-      : 'inline-flex items-center px-2.5 py-0.5 rounded-md border border-red-200 bg-red-50 text-red-800 type-sm font-semibold';
+    if (!state.isAdmin) {
+      statusEl.className = 'hidden';
+    } else {
+      const aberto = Boolean(state.config.aberto);
+      statusEl.textContent = aberto ? 'Aberto' : 'Fechado';
+      statusEl.className = aberto
+        ? 'inline-flex items-center px-2.5 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 type-sm font-semibold shrink-0'
+        : 'inline-flex items-center px-2.5 py-0.5 rounded-md border border-red-200 bg-red-50 text-red-800 type-sm font-semibold shrink-0';
+    }
   }
 
-  if (userContainer && state.user) {
+  btnHeaderLogin?.classList.toggle('hidden', Boolean(state.user));
+  btnLogout?.classList.toggle('hidden', !state.user);
+
+  if (userContainer) {
     clearChildren(userContainer);
-    const safePhoto = sanitizePhotoUrl(state.user.photoURL);
-    const avatar = safePhoto
-      ? createEl('img', {
-          className: 'w-8 h-8 rounded-full object-cover border border-[var(--border-subtle)]',
-          attrs: {
-            src: safePhoto,
-            alt: state.user.displayName || 'Usuário',
-            referrerpolicy: 'no-referrer'
-          }
-        })
-      : createEl('div', {
-          className:
-            'w-8 h-8 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold type-sm flex items-center justify-center border border-[var(--border-subtle)]',
-          text: getInitials(state.user.displayName || state.user.email)
-        });
+    if (state.user) {
+      const safePhoto = sanitizePhotoUrl(state.user.photoURL);
+      const avatar = safePhoto
+        ? createEl('img', {
+            className: 'w-8 h-8 rounded-full object-cover border border-[var(--border-subtle)]',
+            attrs: {
+              src: safePhoto,
+              alt: state.user.displayName || 'Usuário',
+              referrerpolicy: 'no-referrer'
+            }
+          })
+        : createEl('div', {
+            className:
+              'w-8 h-8 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold type-sm flex items-center justify-center border border-[var(--border-subtle)]',
+            text: getInitials(state.user.displayName || state.user.email)
+          });
 
-    const userText = createEl('div', {
-      className: 'hidden xl:block text-right min-w-0',
-      children: [
-        createEl('p', {
-          className: 'type-sm font-semibold text-[var(--text-primary)] truncate max-w-[10rem]',
-          text: state.user.displayName || 'Participante'
-        }),
-        createEl('p', {
-          className: 'type-sm text-[var(--text-muted)] truncate max-w-[10rem]',
-          text: state.isAdmin ? 'Administrador' : 'Participante'
-        })
-      ]
-    });
+      const userText = createEl('div', {
+        className: 'hidden xl:block text-right min-w-0',
+        children: [
+          createEl('p', {
+            className: 'type-sm font-semibold text-[var(--text-primary)] truncate max-w-[10rem]',
+            text: state.user.displayName || 'Participante'
+          }),
+          createEl('p', {
+            className: 'type-sm text-[var(--text-muted)] truncate max-w-[10rem]',
+            text: state.isAdmin ? 'Administrador' : 'Participante'
+          })
+        ]
+      });
 
-    userContainer.appendChild(userText);
-    userContainer.appendChild(avatar);
+      userContainer.appendChild(userText);
+      userContainer.appendChild(avatar);
+    }
   }
 }
 
 function renderNavigation() {
   const nav = document.getElementById('main-nav');
+  const apostasTab = document.getElementById('nav-tab-apostas');
+  if (apostasTab) {
+    apostasTab.textContent = state.isAdmin ? 'Apostas e jogos' : 'Jogos';
+  }
   if (nav) {
     nav.querySelectorAll('button[data-view]').forEach((btn) => {
       const view = btn.dataset.view;
@@ -283,12 +314,12 @@ function renderNavigation() {
     mobileNav.querySelectorAll('button[data-view]').forEach((btn) => {
       const view = btn.dataset.view;
       const mobileTab = btn.dataset.mobileTab;
-      const adminOnly = view === 'admin' || view === 'print';
+      const adminOnly = view === 'admin' || view === 'print' || mobileTab === 'cartela';
       btn.classList.toggle('hidden', adminOnly && !state.isAdmin);
 
       let selected = state.activeView === view;
       if (view === 'apostas' && mobileTab) {
-        selected = state.activeView === 'apostas' && state.mobileApostasTab === mobileTab;
+        selected = state.activeView === 'apostas' && (state.isAdmin ? state.mobileApostasTab === mobileTab : mobileTab === 'jogos');
       }
       btn.setAttribute('aria-selected', selected ? 'true' : 'false');
     });
@@ -296,6 +327,7 @@ function renderNavigation() {
 }
 
 function renderPixBar() {
+  const pixCard = document.getElementById('pix-card');
   const chaveEl = document.getElementById('pix-chave');
   const titularEl = document.getElementById('pix-titular');
   const minhaCotaEl = document.getElementById('pix-minha-cota');
@@ -304,6 +336,15 @@ function renderPixBar() {
   const btnTogglePix = document.getElementById('btn-toggle-pix');
   const pixCompactLabel = document.getElementById('pix-compact-label');
   const chevron = document.getElementById('pix-toggle-chevron');
+
+  const myGames = state.user ? state.jogos.filter((j) => j.uid === state.user.uid) : [];
+  const myPending = myGames.filter((j) => !j.pago).length;
+  const shouldShowPix = Boolean(state.user && (state.isAdmin || myPending > 0));
+
+  if (pixCard) {
+    pixCard.classList.toggle('hidden', !shouldShowPix);
+  }
+  if (!shouldShowPix) return;
 
   if (chaveEl) {
     chaveEl.textContent = state.config.chavePix || 'Chave não configurada';
@@ -314,29 +355,24 @@ function renderPixBar() {
     titularEl.classList.toggle('hidden', parts.length === 0);
   }
 
-  if (state.user) {
-    const myGames = state.jogos.filter((j) => j.uid === state.user.uid);
-    const myPending = myGames.filter((j) => !j.pago).length;
-
-    if (minhaCotaEl) {
-      if (myGames.length === 0) {
-        minhaCotaEl.classList.add('hidden');
-        minhaCotaEl.textContent = '';
-      } else {
-        minhaCotaEl.classList.remove('hidden');
-        minhaCotaEl.textContent =
-          myPending === 0
-            ? `${pluralize(myGames.length, 'jogo')} · tudo pago`
-            : `${pluralize(myGames.length, 'jogo')} · ${pluralize(myPending, 'pendente')}`;
-      }
+  if (minhaCotaEl) {
+    if (myGames.length === 0) {
+      minhaCotaEl.classList.add('hidden');
+      minhaCotaEl.textContent = '';
+    } else {
+      minhaCotaEl.classList.remove('hidden');
+      minhaCotaEl.textContent =
+        myPending === 0
+          ? `${pluralize(myGames.length, 'jogo')} · tudo pago`
+          : `${pluralize(myGames.length, 'jogo')} · ${pluralize(myPending, 'pendente')}`;
     }
+  }
 
-    if (pixCompactLabel) {
-      pixCompactLabel.textContent =
-        myPending > 0
-          ? `Pix · ${pluralize(myPending, 'pendente')}`
-          : 'Pix';
-    }
+  if (pixCompactLabel) {
+    pixCompactLabel.textContent =
+      myPending > 0
+        ? `Pix · ${pluralize(myPending, 'pendente')}`
+        : 'Pix';
   }
 
   if (pixBody) {
@@ -369,6 +405,18 @@ function bindGlobalEvents() {
       }
     } finally {
       btnLogin.disabled = false;
+    }
+  });
+
+  const btnHeaderLogin = document.getElementById('btn-header-login');
+  btnHeaderLogin?.addEventListener('click', async () => {
+    btnHeaderLogin.disabled = true;
+    try {
+      await loginWithGoogle();
+    } catch (err) {
+      showToast(err?.message || 'Não foi possível entrar com o Google.', 'warning');
+    } finally {
+      btnHeaderLogin.disabled = false;
     }
   });
 
@@ -453,7 +501,7 @@ function bootstrap() {
         danger: !profile.isSuggested
       })
   });
-  initResultadosPage();
+  initResultadosPage(showToast);
   initAdmin({
     onToast: showToast,
     onConfirmToggleAberto: (nextAberto) =>
@@ -474,7 +522,19 @@ function bootstrap() {
         confirmLabel: `Confirmar ${pluralize(participant.pendentesCount, 'jogo')}`
       })
   });
-  initPdfImport({ onToast: showToast });
+  initPdfImport({
+    onToast: showToast,
+    onConfirmReplace: ({ existingCount, newCount }) =>
+      openConfirmDialog({
+        title: 'Substituir todos os jogos anteriores?',
+        message: `Isso vai apagar permanentemente ${pluralize(
+          existingCount,
+          'jogo'
+        )} atual(is) do banco e gravar somente os ${newCount} jogos oficiais pagos deste lote. Deseja continuar?`,
+        confirmLabel: `Apagar anteriores e gravar ${newCount} jogos`,
+        danger: true
+      })
+  });
   initPrintMode();
 
   subscribeState(renderShell);

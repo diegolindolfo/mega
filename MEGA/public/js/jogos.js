@@ -9,7 +9,13 @@ import {
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 import { db } from './firebase-config.js';
-import { state, setFilter } from './store.js';
+import {
+  getEffectiveViewerUid,
+  setFilter,
+  setJogosSearchQuery,
+  setSelectedParticipantUid,
+  state
+} from './store.js';
 import {
   buildChaveUnica,
   clearChildren,
@@ -19,17 +25,20 @@ import {
   getInitials,
   getPrizeInfo,
   groupJogosByPerson,
+  matchesParticipantSearch,
   parseDezenasInput,
   pluralize,
   sanitizePhotoUrl
 } from './utils.js';
 
-const expandedGroups = new Set();
+const manualToggleMap = new Map();
+let expandAllOverride = null; // null | true | false
+let lastNameOptionsSig = '';
 let editingJogo = null;
 let isSavingEdit = false;
 
 /**
- * Initializes filter controls and Admin edit modal for the games list.
+ * Initializes filter controls, quick participant finder, and Admin edit modal.
  */
 export function initJogos(onToast) {
   const filterGroup = document.getElementById('jogos-filter-group');
@@ -37,6 +46,45 @@ export function initJogos(onToast) {
     const btn = event.target.closest('button[data-filter]');
     if (!btn) return;
     setFilter(btn.dataset.filter);
+    if (btn.dataset.filter === 'meus' && !getEffectiveViewerUid()) {
+      document.getElementById('jogos-my-name-select')?.focus();
+    }
+  });
+
+  const nameSelect = document.getElementById('jogos-my-name-select');
+  nameSelect?.addEventListener('change', () => {
+    const nextUid = nameSelect.value;
+    if (nextUid) {
+      manualToggleMap.set(nextUid, true);
+      if (state.jogosSearchQuery) {
+        const searchInput = document.getElementById('jogos-search-input');
+        if (searchInput) searchInput.value = '';
+        state.jogosSearchQuery = '';
+      }
+    }
+    setSelectedParticipantUid(nextUid);
+  });
+
+  const searchInput = document.getElementById('jogos-search-input');
+  searchInput?.addEventListener('input', () => {
+    setJogosSearchQuery(searchInput.value);
+  });
+
+  const btnClearSearch = document.getElementById('btn-jogos-search-clear');
+  btnClearSearch?.addEventListener('click', () => {
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.focus();
+    }
+    setJogosSearchQuery('');
+  });
+
+  const btnToggleAll = document.getElementById('btn-jogos-toggle-all');
+  btnToggleAll?.addEventListener('click', () => {
+    const currentlyAllExpanded = btnToggleAll.dataset.allExpanded === 'true';
+    expandAllOverride = !currentlyAllExpanded;
+    manualToggleMap.clear();
+    renderJogosList({ onToast });
   });
 
   const modal = document.getElementById('edit-jogo-modal');
@@ -145,13 +193,17 @@ export function getActiveResultado() {
   return res;
 }
 
+let lastHandlers = {};
+
 /**
- * Renders official draw banner, counters, filter tabs, and person-grouped game cards.
+ * Renders official draw banner, counters, quick finder, filter tabs, and person-grouped game cards.
  */
-export function renderJogos({ onToast, onConfirmDelete, onConfirmBatchPay }) {
+export function renderJogos(handlers = {}) {
+  lastHandlers = handlers;
   renderResultadoBanner();
+  renderQuickFinder();
   renderStatsAndFilters();
-  renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay });
+  renderJogosList(handlers);
 }
 
 function renderResultadoBanner() {
@@ -179,6 +231,65 @@ function renderResultadoBanner() {
   metaEl.textContent = `Concurso ${resultado.concurso} · ${resultado.data} · Fonte: ${resultado.fonte}`;
 }
 
+function renderQuickFinder() {
+  const nameSelect = document.getElementById('jogos-my-name-select');
+  const searchInput = document.getElementById('jogos-search-input');
+  const btnClearSearch = document.getElementById('btn-jogos-search-clear');
+
+  if (searchInput && searchInput.value !== state.jogosSearchQuery) {
+    searchInput.value = state.jogosSearchQuery;
+  }
+  if (btnClearSearch) {
+    btnClearSearch.classList.toggle('hidden', !state.jogosSearchQuery.trim());
+  }
+
+  if (!nameSelect) return;
+
+  const byUid = new Map();
+  for (const jogo of state.jogos) {
+    if (!jogo.uid) continue;
+    if (!byUid.has(jogo.uid)) {
+      byUid.set(jogo.uid, {
+        uid: jogo.uid,
+        userName: jogo.userName || 'Participante',
+        count: 0
+      });
+    }
+    byUid.get(jogo.uid).count += 1;
+  }
+
+  const participants = [...byUid.values()].sort((a, b) =>
+    a.userName.localeCompare(b.userName, 'pt-BR')
+  );
+  const sig = participants.map((p) => `${p.uid}:${p.userName}:${p.count}`).join('|');
+
+  if (sig !== lastNameOptionsSig) {
+    lastNameOptionsSig = sig;
+    clearChildren(nameSelect);
+    nameSelect.appendChild(
+      createEl('option', {
+        text: 'Escolha seu nome...',
+        attrs: { value: '' }
+      })
+    );
+    for (const p of participants) {
+      nameSelect.appendChild(
+        createEl('option', {
+          text: `${p.userName} (${pluralize(p.count, 'jogo')})`,
+          attrs: { value: p.uid }
+        })
+      );
+    }
+  }
+
+  const viewerUid = getEffectiveViewerUid();
+  if (viewerUid && byUid.has(viewerUid)) {
+    nameSelect.value = viewerUid;
+  } else {
+    nameSelect.value = '';
+  }
+}
+
 function renderStatsAndFilters() {
   const summaryEl = document.getElementById('jogos-summary-inline');
   const filterGroup = document.getElementById('jogos-filter-group');
@@ -186,47 +297,94 @@ function renderStatsAndFilters() {
   const total = state.jogos.length;
   const pagos = state.jogos.filter((j) => Boolean(j.pago)).length;
   const pendentes = total - pagos;
+  const participantsCount = new Set(state.jogos.map((j) => j.uid || j.userName)).size;
 
   if (summaryEl) {
-    summaryEl.textContent =
-      total === 0
-        ? 'Nenhum jogo'
-        : `${pluralize(total, 'jogo')} · ${pluralize(pagos, 'pago')} · ${pluralize(pendentes, 'pendente')}`;
+    if (total === 0) {
+      summaryEl.textContent = state.loadingData ? 'Carregando jogos...' : 'Nenhum jogo';
+    } else if (state.isAdmin) {
+      summaryEl.textContent = `${pluralize(total, 'jogo')} · ${pluralize(pagos, 'pago')} · ${pluralize(pendentes, 'pendente')}`;
+    } else {
+      summaryEl.textContent = `${pluralize(total, 'jogo')} · ${pluralize(participantsCount, 'participante')}`;
+    }
   }
 
   if (filterGroup) {
+    filterGroup.classList.toggle('grid-cols-4', state.isAdmin);
+    filterGroup.classList.toggle('grid-cols-2', !state.isAdmin);
+
     const buttons = filterGroup.querySelectorAll('button[data-filter]');
     buttons.forEach((btn) => {
-      const active = btn.dataset.filter === state.filter;
+      const f = btn.dataset.filter;
+      const adminOnlyFilter = f === 'pagos' || f === 'pendentes';
+      btn.classList.toggle('hidden', adminOnlyFilter && !state.isAdmin);
+
+      if (f === 'todos') {
+        btn.textContent = state.isAdmin ? 'Todos' : 'Todos os jogos';
+      } else if (f === 'meus') {
+        btn.textContent = state.isAdmin ? 'Meus' : 'Meus jogos';
+      }
+
+      const active = f === state.filter;
       btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
   }
 }
 
-function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
+function isGroupExpanded(group, totalGroups, hasSearch) {
+  if (manualToggleMap.has(group.uid)) {
+    return manualToggleMap.get(group.uid);
+  }
+  if (expandAllOverride !== null) {
+    return expandAllOverride;
+  }
+  if (group.isOwner || hasSearch || state.filter === 'meus' || totalGroups <= 6) {
+    return true;
+  }
+  return false;
+}
+
+function renderJogosList(handlers = {}) {
+  const { onToast, onConfirmDelete, onConfirmBatchPay } = { ...lastHandlers, ...handlers };
   const listEl = document.getElementById('jogos-list');
   const emptyEl = document.getElementById('jogos-empty');
+  const btnToggleAll = document.getElementById('btn-jogos-toggle-all');
   if (!listEl || !emptyEl) return;
 
   const resultado = getActiveResultado();
-  const uid = state.user?.uid;
+  const viewerUid = getEffectiveViewerUid();
   const cota = Number(state.config.valorCota) || 0;
+  const searchQuery = state.jogosSearchQuery.trim();
 
   const filtered = state.jogos.filter((jogo) => {
-    if (state.filter === 'meus') return jogo.uid === uid;
-    if (state.filter === 'pagos') return Boolean(jogo.pago);
-    if (state.filter === 'pendentes') return !jogo.pago;
+    if (state.filter === 'meus' && (!viewerUid || jogo.uid !== viewerUid)) return false;
+    if (state.filter === 'pagos' && !jogo.pago) return false;
+    if (state.filter === 'pendentes' && jogo.pago) return false;
+    if (searchQuery && !matchesParticipantSearch(jogo.userName, searchQuery)) return false;
     return true;
   });
 
   clearChildren(listEl);
 
+  // Clean 2-column responsive grid on desktop for participants; 1-column stack for Admin next to Cartela
+  listEl.className = state.isAdmin
+    ? 'space-y-3'
+    : 'grid grid-cols-1 lg:grid-cols-2 gap-3 items-start';
+
   if (filtered.length === 0) {
+    if (btnToggleAll) btnToggleAll.classList.add('hidden');
     emptyEl.classList.remove('hidden');
-    emptyEl.textContent =
-      state.jogos.length === 0
-        ? 'Nenhuma aposta registrada neste bolão ainda.'
-        : 'Nenhum jogo encontrado para este filtro.';
+    if (state.loadingData) {
+      emptyEl.textContent = 'Carregando jogos do bolão...';
+    } else if (state.jogos.length === 0) {
+      emptyEl.textContent = 'Nenhuma aposta registrada neste bolão ainda.';
+    } else if (state.filter === 'meus' && !viewerUid) {
+      emptyEl.textContent = 'Escolha seu nome em "Seus números" acima para ver apenas os seus jogos.';
+    } else if (searchQuery) {
+      emptyEl.textContent = `Nenhum participante encontrado para "${searchQuery}".`;
+    } else {
+      emptyEl.textContent = 'Nenhum jogo encontrado para este filtro.';
+    }
     return;
   }
 
@@ -237,19 +395,37 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
     freqMap.set(j.chaveUnica, (freqMap.get(j.chaveUnica) || 0) + 1);
   }
 
-  const personGroups = groupJogosByPerson(filtered, cota, resultado?.dezenas, uid);
+  const personGroups = groupJogosByPerson(filtered, cota, resultado?.dezenas, viewerUid);
   const hitSet = resultado ? new Set(resultado.dezenas.map(Number)) : null;
 
-  for (const group of personGroups) {
+  const expandedStates = personGroups.map((g) =>
+    isGroupExpanded(g, personGroups.length, Boolean(searchQuery))
+  );
+  const allExpanded = expandedStates.every(Boolean);
+
+  if (btnToggleAll) {
+    btnToggleAll.classList.toggle('hidden', personGroups.length <= 1);
+    btnToggleAll.textContent = allExpanded ? 'Recolher todos' : 'Expandir todos';
+    btnToggleAll.dataset.allExpanded = allExpanded ? 'true' : 'false';
+  }
+
+  personGroups.forEach((group, groupIdx) => {
+    const expanded = expandedStates[groupIdx];
+    const isCollapsed = !expanded;
+    const allPaid = group.pendentesCount === 0;
     const safePhoto = sanitizePhotoUrl(group.userPhoto);
+
     const avatarEl = safePhoto
       ? createEl('img', {
           className: 'w-10 h-10 rounded-full object-cover border border-[var(--border-subtle)] shrink-0',
           attrs: { src: safePhoto, alt: group.userName, referrerpolicy: 'no-referrer' }
         })
       : createEl('div', {
-          className:
-            'w-10 h-10 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold type-sm flex items-center justify-center border border-[var(--border-subtle)] shrink-0',
+          className: `w-10 h-10 rounded-full font-bold type-sm flex items-center justify-center border shrink-0 ${
+            group.isOwner
+              ? 'bg-emerald-700 text-white border-emerald-700'
+              : 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-subtle)]'
+          }`,
           text: getInitials(group.userName)
         });
 
@@ -270,42 +446,24 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
       ]
     });
 
-    const allPaid = group.pendentesCount === 0;
-    const statusPill = createEl('span', {
-      className: `inline-flex items-center gap-2 min-h-[2.75rem] px-3 py-2 rounded-lg border type-sm font-semibold shrink-0 ${
-        allPaid
-          ? 'text-emerald-900 bg-emerald-50 border-emerald-200'
-          : 'text-amber-900 bg-amber-100 border-amber-300'
-      }`,
-      children: [
-        createEl('span', {
-          className: `w-2.5 h-2.5 rounded-full shrink-0 ${allPaid ? 'bg-emerald-700' : 'bg-amber-700'}`
-        }),
-        createEl('span', {
-          text: allPaid ? 'Tudo pago' : pluralize(group.pendentesCount, 'pendente')
-        })
-      ]
-    });
+    const toggleGroup = () => {
+      manualToggleMap.set(group.uid, !expanded);
+      renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay });
+    };
 
-    const isCollapsed = expandedGroups.has(`collapsed:${group.uid}`);
     const toggleBtn = createEl('button', {
       type: 'button',
       className:
-        'btn-transition touch-target px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] type-sm font-semibold cursor-pointer shrink-0',
+        'btn-transition touch-target px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] bg-white hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] type-sm font-semibold cursor-pointer shrink-0',
       text: isCollapsed ? 'Ver jogos' : 'Recolher',
       attrs: { 'aria-expanded': isCollapsed ? 'false' : 'true' },
-      onClick: () => {
-        const key = `collapsed:${group.uid}`;
-        if (expandedGroups.has(key)) expandedGroups.delete(key);
-        else expandedGroups.add(key);
-        renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay });
-      }
+      onClick: toggleGroup
     });
 
-    const rightControls = [statusPill, toggleBtn];
+    const rightControls = [];
     if (resultado && group.bestHits > 0) {
       const bestPrize = getPrizeInfo(group.bestHits);
-      rightControls.unshift(
+      rightControls.push(
         createEl('span', {
           className:
             'inline-flex items-center min-h-[2.75rem] px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-100 text-emerald-900 type-sm font-bold tabular-nums shrink-0',
@@ -314,19 +472,57 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
       );
     }
 
-    const cardHeader = createEl('div', {
-      className: 'space-y-3',
-      children: [
-        createEl('div', {
-          className: 'flex items-center gap-3 min-w-0',
-          children: [avatarEl, userInfo]
-        }),
-        createEl('div', {
-          className: 'flex flex-wrap items-center gap-2',
-          children: rightControls
+    // Show payment badge for Admins OR when a participant actually has unpaid games
+    if (state.isAdmin || !allPaid) {
+      rightControls.push(
+        createEl('span', {
+          className: `inline-flex items-center gap-2 min-h-[2.75rem] px-3 py-2 rounded-lg border type-sm font-semibold shrink-0 ${
+            allPaid
+              ? 'text-emerald-900 bg-emerald-50 border-emerald-200'
+              : 'text-amber-900 bg-amber-100 border-amber-300'
+          }`,
+          children: [
+            createEl('span', {
+              className: `w-2.5 h-2.5 rounded-full shrink-0 ${allPaid ? 'bg-emerald-700' : 'bg-amber-700'}`
+            }),
+            createEl('span', {
+              text: allPaid ? 'Tudo pago' : pluralize(group.pendentesCount, 'pendente')
+            })
+          ]
         })
-      ]
-    });
+      );
+    }
+
+    rightControls.push(toggleBtn);
+
+    const cardHeader = state.isAdmin
+      ? createEl('div', {
+          className: 'space-y-3',
+          children: [
+            createEl('div', {
+              className: 'flex items-center gap-3 min-w-0',
+              children: [avatarEl, userInfo]
+            }),
+            createEl('div', {
+              className: 'flex flex-wrap items-center gap-2',
+              children: rightControls
+            })
+          ]
+        })
+      : createEl('div', {
+          className: 'flex items-center justify-between gap-3',
+          children: [
+            createEl('div', {
+              className: 'flex items-center gap-3 min-w-0 cursor-pointer flex-1',
+              children: [avatarEl, userInfo],
+              onClick: toggleGroup
+            }),
+            createEl('div', {
+              className: 'flex flex-wrap items-center justify-end gap-2 shrink-0',
+              children: rightControls
+            })
+          ]
+        });
 
     // Admin quick batch pay button for this person (with confirmation!)
     const adminBatchRow =
@@ -371,15 +567,17 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
         : null;
 
     const gamesContainer = createEl('div', {
-      className: `pt-3 border-t border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)] ${
-        isCollapsed ? 'hidden' : ''
-      }`
+      className: `pt-3 border-t border-[var(--border-subtle)] ${
+        !state.isAdmin && group.isOwner
+          ? 'grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5'
+          : 'divide-y divide-[var(--border-subtle)]'
+      } ${isCollapsed ? 'hidden' : ''}`
     });
 
     group.jogos.forEach((jogo, idx) => {
       const isPaid = Boolean(jogo.pago);
       const isRepeated = (freqMap.get(jogo.chaveUnica) || 0) > 1;
-      const canOwnerDelete = group.isOwner && !isPaid && Boolean(state.config.aberto);
+      const canOwnerDelete = Boolean(state.user && jogo.uid === state.user.uid) && !isPaid && Boolean(state.config.aberto);
       const canDelete = state.isAdmin || canOwnerDelete;
       const hits = resultado ? countHits(jogo.dezenas || [], resultado.dezenas) : null;
       const prize = hits !== null ? getPrizeInfo(hits) : null;
@@ -388,7 +586,7 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
         className: 'flex flex-wrap items-center gap-1.5',
         children: [
           createEl('span', {
-            className: 'type-sm font-bold text-[var(--text-muted)] tabular-nums mr-1',
+            className: 'type-sm font-bold text-[var(--text-muted)] tabular-nums w-6 shrink-0',
             text: `#${idx + 1}`
           }),
           ...(jogo.dezenas || []).map((n) => {
@@ -401,12 +599,15 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
         ]
       });
 
-      const statusLineItems = [
-        createEl('span', {
-          className: `type-sm font-semibold ${isPaid ? 'text-emerald-800' : 'text-amber-900'}`,
-          text: isPaid ? 'Pago' : 'Pendente'
-        })
-      ];
+      const statusLineItems = [];
+      if (state.isAdmin || !isPaid) {
+        statusLineItems.push(
+          createEl('span', {
+            className: `type-sm font-semibold ${isPaid ? 'text-emerald-800' : 'text-amber-900'}`,
+            text: isPaid ? 'Pago' : 'Pendente'
+          })
+        );
+      }
       if (isRepeated) {
         statusLineItems.push(
           createEl('span', {
@@ -492,14 +693,15 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
         );
       }
 
-      const rowChildren = [
-        pillsRow,
-        createEl('div', {
-          className: 'flex flex-wrap items-center gap-3',
-          children: statusLineItems
-        })
-      ];
-
+      const rowChildren = [pillsRow];
+      if (statusLineItems.length > 0) {
+        rowChildren.push(
+          createEl('div', {
+            className: 'flex flex-wrap items-center gap-3',
+            children: statusLineItems
+          })
+        );
+      }
       if (actionButtons.length > 0) {
         rowChildren.push(
           createEl('div', {
@@ -509,9 +711,10 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
         );
       }
 
+      const rowPadding = !state.isAdmin && group.isOwner ? 'py-2 space-y-1.5' : 'py-2.5 space-y-2';
       gamesContainer.appendChild(
         createEl('div', {
-          className: 'py-3 space-y-2',
+          className: rowPadding,
           children: rowChildren
         })
       );
@@ -521,11 +724,17 @@ function renderJogosList({ onToast, onConfirmDelete, onConfirmBatchPay }) {
     if (adminBatchRow && !isCollapsed) cardChildren.push(adminBatchRow);
     cardChildren.push(gamesContainer);
 
+    const cardClasses = group.isOwner
+      ? `bg-emerald-50/50 border border-emerald-300 rounded-xl p-4 space-y-3 ${
+          state.isAdmin ? '' : 'lg:col-span-2'
+        }`
+      : 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4 space-y-3';
+
     listEl.appendChild(
       createEl('article', {
-        className: 'bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4 space-y-3',
+        className: cardClasses,
         children: cardChildren
       })
     );
-  }
+  });
 }

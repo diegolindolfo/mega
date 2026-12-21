@@ -861,6 +861,24 @@ export function matchesDezenasFilter(dezenas, queryText, jogoNumero) {
 }
 
 /**
+ * Filters a pre-ranked results list by dezenas or #numero while preserving each game's real 1-based rank.
+ * @param {Array<object>} ranked
+ * @param {string} queryText
+ * @returns {Array<{ jogo: object, rank: number }>}
+ */
+export function filterRankedResultados(ranked, queryText) {
+  const list = Array.isArray(ranked) ? ranked : [];
+  const raw = String(queryText || '').trim();
+  const withRank = list.map((jogo, idx) => ({ jogo, rank: idx + 1 }));
+  if (!raw) return withRank;
+
+  return withRank.filter(({ jogo, rank }) => {
+    const numero = Number(jogo.numero) || rank;
+    return matchesDezenasFilter(jogo.dezenas, raw, numero).matched;
+  });
+}
+
+/**
  * Maps public preset bet items ({ numero, dezenas } or { userName, dezenas, pago })
  * into standard app jogo objects without exposing any private fields.
  * @param {Array<{ numero?: number, userName?: string, celula?: string, pago?: boolean, dezenas: number[] }>} items
@@ -895,6 +913,107 @@ export function mapPublicPresetToJogos(items, concurso) {
   });
 
   return result;
+}
+
+/**
+ * Formats Firebase Auth errors into clear pt-BR messages and structured recovery hints.
+ * @param {unknown} err
+ * @param {string} [hostname]
+ * @param {string} [projectId]
+ * @returns {{
+ *   code: string,
+ *   message: string,
+ *   needsDomainAuth: boolean,
+ *   canRetryRedirect: boolean,
+ *   domainToAuthorize: string,
+ *   consoleUrl: string
+ * }}
+ */
+export function formatAuthError(err, hostname = '', projectId = 'bolao-megasena-dl') {
+  const code = typeof err?.code === 'string' ? err.code : '';
+  const cleanHost = String(hostname || '').trim();
+  const cleanProject = String(projectId || 'bolao-megasena-dl').trim();
+  const consoleUrl = `https://console.firebase.google.com/project/${encodeURIComponent(
+    cleanProject
+  )}/authentication/settings`;
+
+  if (code === 'auth/unauthorized-domain') {
+    const hostLabel = cleanHost || 'este endereço';
+    return {
+      code,
+      message: `O domínio "${hostLabel}" ainda não está autorizado no Firebase Authentication.`,
+      needsDomainAuth: true,
+      canRetryRedirect: false,
+      domainToAuthorize: cleanHost,
+      consoleUrl
+    };
+  }
+
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return {
+      code,
+      message: 'Login cancelado antes de concluir.',
+      needsDomainAuth: false,
+      canRetryRedirect: false,
+      domainToAuthorize: '',
+      consoleUrl
+    };
+  }
+
+  if (code === 'auth/popup-blocked') {
+    return {
+      code,
+      message: 'O navegador bloqueou a janela do Google. Permita popups ou use o login sem popup.',
+      needsDomainAuth: false,
+      canRetryRedirect: true,
+      domainToAuthorize: '',
+      consoleUrl
+    };
+  }
+
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return {
+      code,
+      message: 'Este navegador não suporta login por popup neste modo. Tente entrar sem popup.',
+      needsDomainAuth: false,
+      canRetryRedirect: true,
+      domainToAuthorize: '',
+      consoleUrl
+    };
+  }
+
+  if (code === 'auth/network-request-failed') {
+    return {
+      code,
+      message: 'Sem conexão com o Google. Verifique sua internet e tente novamente.',
+      needsDomainAuth: false,
+      canRetryRedirect: false,
+      domainToAuthorize: '',
+      consoleUrl
+    };
+  }
+
+  if (code === 'auth/operation-not-allowed') {
+    return {
+      code,
+      message: 'Login com Google não está ativado no Firebase Authentication.',
+      needsDomainAuth: false,
+      canRetryRedirect: false,
+      domainToAuthorize: '',
+      consoleUrl
+    };
+  }
+
+  return {
+    code,
+    message: code
+      ? `Não foi possível entrar com o Google (${code}). Tente novamente.`
+      : 'Não foi possível entrar com o Google. Tente novamente.',
+    needsDomainAuth: false,
+    canRetryRedirect: false,
+    domainToAuthorize: '',
+    consoleUrl
+  };
 }
 
 

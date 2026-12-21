@@ -5,6 +5,12 @@
   "outputDirectory": "MEGA/public",
   "headers": [
     {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" }
+      ]
+    },
+    {
       "source": "/manifest.webmanifest",
       "headers": [
         { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" },
@@ -50,7 +56,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|img/|css/|js/|data/|sw\\.js|manifest\\.webmanifest|icon\\.svg|apple-touch-icon\\.png|pwa-).*)",
+      "source": "/((?!api/|__/|img/|css/|js/|data/|sw\\.js|manifest\\.webmanifest|icon\\.svg|apple-touch-icon\\.png|pwa-).*)",
       "destination": "/index.html"
     }
   ]

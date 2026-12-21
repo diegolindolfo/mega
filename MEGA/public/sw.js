@@ -3,7 +3,7 @@
  * Caches core app shell, icons, visuals, and public games for instant/offline viewing
  * while keeping Firebase Auth/Firestore and API calls always live from network.
  */
-const CACHE_NAME = 'bolao-mega-v1';
+const CACHE_NAME = 'bolao-mega-v3';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -14,8 +14,8 @@ const PRECACHE_ASSETS = [
   '/pwa-512x512.png',
   '/css/styles.css',
   '/css/print.css',
-  '/img/hero-bolao.jpg',
-  '/img/sorteio-espera-hero.jpg',
+  '/img/faixa-bolao-claro.jpg',
+  '/img/resultado-espera-claro.jpg',
   '/img/emblema-bolao.jpg',
   '/data/jogos-publicos.json'
 ];
@@ -46,13 +46,23 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Bypass cross-origin Firebase / Google APIs and local backend /api/*
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+  // Bypass cross-origin Firebase / Google APIs, local backend /api/*, and Firebase Auth helpers
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/__/auth/') ||
+    url.pathname.startsWith('/__/firebase/')
+  ) {
     return;
   }
 
-  // Network-first for HTML navigation and JSON data so updates arrive promptly
-  if (request.mode === 'navigate' || url.pathname.endsWith('.json')) {
+  // Network-first for HTML navigation, JS, CSS, and JSON data so fixes arrive immediately
+  if (
+    request.mode === 'navigate' ||
+    url.pathname.endsWith('.json') ||
+    url.pathname.startsWith('/js/') ||
+    url.pathname.startsWith('/css/')
+  ) {
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -62,12 +72,16 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(request).then((hit) => hit || caches.match('/index.html')))
+        .catch(() =>
+          caches
+            .match(request)
+            .then((hit) => hit || (request.mode === 'navigate' ? caches.match('/index.html') : undefined))
+        )
     );
     return;
   }
 
-  // Stale-while-revalidate for JS, CSS, images, and icons
+  // Stale-while-revalidate for images and icons
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)

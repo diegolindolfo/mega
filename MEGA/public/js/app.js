@@ -1,10 +1,16 @@
 /**
  * Main SPA entry point orchestrating Auth, Store, Cartela, Jogos, Resultados, Admin Dashboard, and Print views.
  */
-import { initAuthObserver, loginWithGoogle, logoutUser } from './auth.js';
+import {
+  initAuthObserver,
+  isInIframe,
+  loginWithGoogle,
+  loginWithGoogleRedirect,
+  logoutUser
+} from './auth.js';
 import { initCartela, renderCartela } from './cartela.js';
 import { initClaimProfile, renderClaimBanner } from './claim.js';
-import { initJogos, renderJogos } from './jogos.js';
+import { getActiveResultado, initJogos, renderJogos } from './jogos.js';
 import { initResultadosPage, renderResultadosPage } from './resultados-page.js';
 import { initAdmin, renderAdmin } from './admin.js';
 import { initPdfImport, renderPdfImportReview } from './pdf-import.js';
@@ -24,6 +30,7 @@ import {
 
 const PIX_SESSION_KEY = 'bolao_pix_expanded';
 let pixExpanded = false;
+let pendingAdminLoginFeedback = false;
 try {
   pixExpanded = window.sessionStorage.getItem(PIX_SESSION_KEY) === '1';
 } catch {
@@ -129,6 +136,18 @@ function renderShell() {
   loginScreen?.classList.add('hidden');
   appShell?.classList.remove('hidden');
 
+  if (pendingAdminLoginFeedback && state.user && !state.loadingData) {
+    pendingAdminLoginFeedback = false;
+    if (state.isAdmin) {
+      showToast('Acesso de Administrador liberado!', 'success');
+    } else {
+      showToast(
+        `Conta ${state.user.email || ''} conectada, mas sem permissão de Administrador.`,
+        'warning'
+      );
+    }
+  }
+
   renderHeader();
   renderNavigation();
   renderPixBar();
@@ -143,22 +162,39 @@ function renderShell() {
   viewAdmin?.classList.toggle('hidden', state.activeView !== 'admin' || !state.isAdmin);
   viewPrint?.classList.toggle('hidden', state.activeView !== 'print' || !state.isAdmin);
 
-  // Participant visual hero (hidden for Admins so Cartela + Jogos stay immediately in view)
+  // Participant low serene top strip (hidden for Admins so Cartela + Jogos stay immediately in view)
   const heroEl = document.getElementById('participant-hero');
   if (heroEl) {
     heroEl.classList.toggle('hidden', state.isAdmin);
     if (!state.isAdmin) {
-      const heroTitle = document.getElementById('hero-bolao-title');
       const heroMeta = document.getElementById('hero-bolao-meta');
-      if (heroTitle) {
-        heroTitle.textContent = state.config.titulo || 'Mega da Virada 2026';
-      }
+      const heroSub = document.getElementById('hero-bolao-sub');
+      const heroInlineBalls = document.getElementById('hero-resultado-inline');
+      const resultado = getActiveResultado();
+
       if (heroMeta) {
         const drawSuffix = Number(state.config.concurso) === 3100 ? ' · 01/01 às 11h' : '';
-        heroMeta.textContent = `Concurso ${state.config.concurso}${drawSuffix} · ${pluralize(
-          state.jogos.length,
-          'jogo'
-        )} oficiais`;
+        heroMeta.textContent = `Concurso ${state.config.concurso}${drawSuffix}`;
+      }
+      if (heroSub && heroInlineBalls) {
+        if (resultado) {
+          heroSub.classList.add('hidden');
+          heroInlineBalls.classList.remove('hidden');
+          clearChildren(heroInlineBalls);
+          for (const num of resultado.dezenas) {
+            heroInlineBalls.appendChild(
+              createEl('span', {
+                className: 'dezena-pill dezena-pill--official-sm',
+                text: formatDezena(num)
+              })
+            );
+          }
+        } else {
+          heroSub.classList.remove('hidden');
+          heroSub.textContent = `${pluralize(state.jogos.length, 'jogo')} · aguardando sorteio`;
+          heroInlineBalls.classList.add('hidden');
+          clearChildren(heroInlineBalls);
+        }
       }
     }
   }
@@ -410,7 +446,86 @@ function renderPixBar() {
   }
 }
 
+function openAuthErrorModal(authInfo) {
+  const modal = document.getElementById('auth-error-modal');
+  const titleEl = document.getElementById('auth-error-title');
+  const msgEl = document.getElementById('auth-error-message');
+  const domainBox = document.getElementById('auth-error-domain-box');
+  const domainEl = document.getElementById('auth-error-domain');
+  const consoleLink = document.getElementById('auth-error-console-link');
+  const btnRedirect = document.getElementById('btn-auth-redirect-fallback');
+
+  if (!modal || !titleEl || !msgEl) {
+    showToast(authInfo?.message || 'Não foi possível entrar com o Google.', 'warning');
+    return;
+  }
+
+  const needsDomain = Boolean(authInfo?.needsDomainAuth);
+  const canRedirect = Boolean(authInfo?.canRetryRedirect && !isInIframe());
+
+  titleEl.textContent = needsDomain
+    ? 'Autorizar domínio no Firebase'
+    : 'Não foi possível entrar como Admin';
+  msgEl.textContent = authInfo?.message || 'Não foi possível concluir o login com o Google.';
+
+  if (domainBox && domainEl) {
+    domainBox.classList.toggle('hidden', !needsDomain);
+    domainEl.textContent = authInfo?.domainToAuthorize || window.location.hostname || '';
+  }
+
+  if (consoleLink) {
+    consoleLink.classList.toggle('hidden', !needsDomain);
+    if (authInfo?.consoleUrl) {
+      consoleLink.setAttribute('href', authInfo.consoleUrl);
+    }
+  }
+
+  if (btnRedirect) {
+    btnRedirect.classList.toggle('hidden', !canRedirect);
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function handleAdminLoginError(err) {
+  const info = err?.authInfo;
+  if (info?.needsDomainAuth || (info?.canRetryRedirect && !isInIframe())) {
+    openAuthErrorModal(info);
+    return;
+  }
+  showToast(err?.message || 'Não foi possível entrar com o Google.', 'warning');
+}
+
 function bindGlobalEvents() {
+  const authErrorModal = document.getElementById('auth-error-modal');
+  const closeAuthErrorModal = () => authErrorModal?.classList.add('hidden');
+
+  document.getElementById('btn-auth-error-close')?.addEventListener('click', closeAuthErrorModal);
+  authErrorModal?.addEventListener('click', (event) => {
+    if (event.target === authErrorModal) closeAuthErrorModal();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && authErrorModal && !authErrorModal.classList.contains('hidden')) {
+      closeAuthErrorModal();
+    }
+  });
+  document.getElementById('btn-auth-copy-domain')?.addEventListener('click', async () => {
+    const domain = document.getElementById('auth-error-domain')?.textContent?.trim() || window.location.hostname;
+    const ok = await copyToClipboard(domain);
+    showToast(
+      ok ? `Domínio "${domain}" copiado!` : 'Não foi possível copiar automaticamente.',
+      ok ? 'success' : 'warning'
+    );
+  });
+  document.getElementById('btn-auth-redirect-fallback')?.addEventListener('click', async () => {
+    closeAuthErrorModal();
+    try {
+      await loginWithGoogleRedirect();
+    } catch (err) {
+      handleAdminLoginError(err);
+    }
+  });
+
   const btnLogin = document.getElementById('btn-google-login');
   const loginError = document.getElementById('login-error');
 
@@ -418,9 +533,13 @@ function bindGlobalEvents() {
     btnLogin.disabled = true;
     loginError?.classList.add('hidden');
     try {
+      pendingAdminLoginFeedback = true;
       await loginWithGoogle();
     } catch (err) {
-      if (loginError) {
+      pendingAdminLoginFeedback = false;
+      if (err?.authInfo?.needsDomainAuth || (err?.authInfo?.canRetryRedirect && !isInIframe())) {
+        openAuthErrorModal(err.authInfo);
+      } else if (loginError) {
         loginError.textContent = err?.message || 'Falha ao autenticar.';
         loginError.classList.remove('hidden');
       }
@@ -433,9 +552,11 @@ function bindGlobalEvents() {
   btnHeaderLogin?.addEventListener('click', async () => {
     btnHeaderLogin.disabled = true;
     try {
+      pendingAdminLoginFeedback = true;
       await loginWithGoogle();
     } catch (err) {
-      showToast(err?.message || 'Não foi possível entrar com o Google.', 'warning');
+      pendingAdminLoginFeedback = false;
+      handleAdminLoginError(err);
     } finally {
       btnHeaderLogin.disabled = false;
     }

@@ -10,7 +10,9 @@ import {
   countHits,
   extractConcursoFromJogo,
   filterJogosForConcurso,
+  filterRankedResultados,
   findUnclaimedProfiles,
+  formatAuthError,
   formatDezena,
   generateSurpresinha,
   getPrizeInfo,
@@ -368,6 +370,29 @@ test('matchesDezenasFilter filters by dezenas combination or #numero game index'
   assert.equal(matchesDezenasFilter(dezenas, '99', 1).matched, false);
 });
 
+test('filterRankedResultados filters by dezenas or #numero while preserving real 1-based rank', () => {
+  const ranked = [
+    { id: 'a', numero: 12, hits: 5, dezenas: [4, 12, 23, 38, 45, 60] },
+    { id: 'b', numero: 42, hits: 3, dezenas: [6, 7, 11, 12, 18, 25] },
+    { id: 'c', numero: 7, hits: 1, dezenas: [1, 2, 3, 4, 5, 6] }
+  ];
+
+  const all = filterRankedResultados(ranked, '');
+  assert.deepEqual(all.map((x) => x.rank), [1, 2, 3]);
+
+  const byNum = filterRankedResultados(ranked, '#42');
+  assert.equal(byNum.length, 1);
+  assert.equal(byNum[0].rank, 2);
+  assert.equal(byNum[0].jogo.numero, 42);
+
+  const byDezenas = filterRankedResultados(ranked, '06 11');
+  assert.equal(byDezenas.length, 1);
+  assert.equal(byDezenas[0].rank, 2);
+
+  const none = filterRankedResultados(ranked, '59');
+  assert.equal(none.length, 0);
+});
+
 test('jogos-publicos.json contains 164 valid games with zero participant names', () => {
   const raw = fs.readFileSync(path.resolve('public/data/jogos-publicos.json'), 'utf8');
   const items = JSON.parse(raw);
@@ -381,4 +406,32 @@ test('jogos-publicos.json contains 164 valid games with zero participant names',
     assert.equal(new Set(item.dezenas).size, 6);
     assert.ok(item.dezenas.every((n) => Number.isInteger(n) && n >= 1 && n <= 60));
   });
+});
+
+test('formatAuthError provides actionable recovery info for unauthorized domain and popup errors', () => {
+  const unauth = formatAuthError(
+    { code: 'auth/unauthorized-domain' },
+    'meu-bolao.vercel.app',
+    'bolao-megasena-dl'
+  );
+  assert.equal(unauth.needsDomainAuth, true);
+  assert.equal(unauth.canRetryRedirect, false);
+  assert.equal(unauth.domainToAuthorize, 'meu-bolao.vercel.app');
+  assert.equal(
+    unauth.consoleUrl,
+    'https://console.firebase.google.com/project/bolao-megasena-dl/authentication/settings'
+  );
+  assert.match(unauth.message, /meu-bolao\.vercel\.app/);
+
+  const blocked = formatAuthError({ code: 'auth/popup-blocked' }, 'meu-bolao.vercel.app');
+  assert.equal(blocked.needsDomainAuth, false);
+  assert.equal(blocked.canRetryRedirect, true);
+
+  const cancelled = formatAuthError({ code: 'auth/popup-closed-by-user' });
+  assert.equal(cancelled.needsDomainAuth, false);
+  assert.equal(cancelled.canRetryRedirect, false);
+  assert.match(cancelled.message, /cancelado/i);
+
+  const unknown = formatAuthError({ code: 'auth/internal-error' });
+  assert.match(unknown.message, /auth\/internal-error/);
 });

@@ -86,13 +86,17 @@ export function initJogos(onToast) {
   });
 
   const btnClearDezenas = document.getElementById('btn-jogos-dezenas-clear');
-  btnClearDezenas?.addEventListener('click', () => {
+  const clearDezenasFilter = () => {
     if (dezenasInput) {
       dezenasInput.value = '';
       dezenasInput.focus();
     }
     setJogosSearchQuery('');
-  });
+  };
+  btnClearDezenas?.addEventListener('click', clearDezenasFilter);
+
+  const btnEmptyClear = document.getElementById('btn-jogos-empty-clear');
+  btnEmptyClear?.addEventListener('click', clearDezenasFilter);
 
   const btnToggleAll = document.getElementById('btn-jogos-toggle-all');
   btnToggleAll?.addEventListener('click', () => {
@@ -228,7 +232,8 @@ function renderResultadoBanner() {
   if (!banner || !ballsEl || !metaEl) return;
 
   const resultado = getActiveResultado();
-  if (!resultado) {
+  // For participants, drawn balls are rendered cleanly inside #participant-hero to avoid duplicate banners
+  if (!resultado || !state.isAdmin) {
     banner.classList.add('hidden');
     return;
   }
@@ -248,6 +253,7 @@ function renderResultadoBanner() {
 
 function renderQuickFinder() {
   const numbersFinder = document.getElementById('jogos-numbers-finder');
+  const adminHeader = document.getElementById('jogos-admin-header');
   const adminQuickFind = document.getElementById('jogos-quick-find');
   const dezenasInput = document.getElementById('jogos-dezenas-input');
   const btnClearDezenas = document.getElementById('btn-jogos-dezenas-clear');
@@ -256,6 +262,7 @@ function renderQuickFinder() {
   const btnClearSearch = document.getElementById('btn-jogos-search-clear');
 
   numbersFinder?.classList.toggle('hidden', state.isAdmin);
+  adminHeader?.classList.toggle('hidden', !state.isAdmin);
   adminQuickFind?.classList.toggle('hidden', !state.isAdmin);
 
   if (dezenasInput && dezenasInput.value !== state.jogosSearchQuery) {
@@ -400,21 +407,38 @@ function renderPublicNumbersOnlyGrid(listEl, emptyEl, btnToggleAll, resultado) {
     return res.matched;
   });
 
-  listEl.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3';
+  const countEl = document.getElementById('jogos-numbers-count');
+  if (countEl) {
+    if (state.loadingData && numbered.length === 0) {
+      countEl.textContent = '...';
+    } else if (searchQuery) {
+      countEl.textContent = `${filtered.length} de ${numbered.length}`;
+    } else {
+      countEl.textContent = pluralize(numbered.length, 'jogo');
+    }
+  }
+
+  listEl.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3';
+
+  const emptyTextEl = document.getElementById('jogos-empty-text');
+  const btnEmptyClear = document.getElementById('btn-jogos-empty-clear');
 
   if (filtered.length === 0) {
     emptyEl.classList.remove('hidden');
+    let msg = 'Nenhuma aposta registrada neste bolão ainda.';
     if (state.loadingData) {
-      emptyEl.textContent = 'Carregando jogos do bolão...';
-    } else if (state.jogos.length === 0) {
-      emptyEl.textContent = 'Nenhuma aposta registrada neste bolão ainda.';
-    } else {
-      emptyEl.textContent = `Nenhum jogo encontrado com "${searchQuery}".`;
+      msg = 'Carregando jogos do bolão...';
+    } else if (state.jogos.length > 0 && searchQuery) {
+      msg = `Nenhum jogo encontrado para "${searchQuery}".`;
     }
+    if (emptyTextEl) emptyTextEl.textContent = msg;
+    else emptyEl.textContent = msg;
+    btnEmptyClear?.classList.toggle('hidden', !searchQuery);
     return;
   }
 
   emptyEl.classList.add('hidden');
+  btnEmptyClear?.classList.add('hidden');
 
   const hitSet = resultado ? new Set(resultado.dezenas.map(Number)) : null;
 
@@ -424,7 +448,7 @@ function renderPublicNumbersOnlyGrid(listEl, emptyEl, btnToggleAll, resultado) {
 
     const headerChildren = [
       createEl('span', {
-        className: 'type-sm font-bold text-[var(--text-primary)] tabular-nums',
+        className: 'text-xs font-semibold text-[var(--text-muted)] tabular-nums tracking-wide',
         text: `Jogo ${String(jogo.numero).padStart(3, '0')}`
       })
     ];
@@ -432,10 +456,8 @@ function renderPublicNumbersOnlyGrid(listEl, emptyEl, btnToggleAll, resultado) {
     if (prize) {
       headerChildren.push(
         createEl('span', {
-          className: `px-2.5 py-0.5 rounded-lg border type-sm font-bold tabular-nums ${
-            hits >= 4
-              ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-              : 'bg-[var(--bg-page)] text-[var(--text-muted)] border-[var(--border-subtle)]'
+          className: `text-xs font-bold tabular-nums ${
+            hits >= 4 ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
           }`,
           text: prize.label
         })
@@ -448,7 +470,7 @@ function renderPublicNumbersOnlyGrid(listEl, emptyEl, btnToggleAll, resultado) {
     });
 
     const ballsRow = createEl('div', {
-      className: 'grid grid-cols-6 gap-1.5',
+      className: 'grid grid-cols-6 gap-2',
       children: (jogo.dezenas || []).map((n) => {
         const num = Number(n);
         let stateClass = '';
@@ -458,7 +480,7 @@ function renderPublicNumbersOnlyGrid(listEl, emptyEl, btnToggleAll, resultado) {
           stateClass = 'dezena-pill--match';
         }
         return createEl('span', {
-          className: `dezena-pill dezena-pill--card w-full ${stateClass}`,
+          className: `dezena-pill dezena-pill--card ${stateClass}`,
           text: formatDezena(num)
         });
       })
@@ -466,9 +488,9 @@ function renderPublicNumbersOnlyGrid(listEl, emptyEl, btnToggleAll, resultado) {
 
     listEl.appendChild(
       createEl('article', {
-        className: `border rounded-2xl p-4 space-y-3 ${
+        className: `border rounded-2xl px-3.5 py-3 sm:p-4 space-y-2.5 ${
           hits !== null && hits >= 4
-            ? 'bg-emerald-50/40 border-emerald-300'
+            ? 'bg-[#F2FAF6] border-emerald-300'
             : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
         }`,
         children: [topRow, ballsRow]
@@ -509,17 +531,20 @@ function renderJogosList(handlers = {}) {
   if (filtered.length === 0) {
     if (btnToggleAll) btnToggleAll.classList.add('hidden');
     emptyEl.classList.remove('hidden');
+    const emptyTextEl = document.getElementById('jogos-empty-text');
+    document.getElementById('btn-jogos-empty-clear')?.classList.add('hidden');
+    let msg = 'Nenhum jogo encontrado para este filtro.';
     if (state.loadingData) {
-      emptyEl.textContent = 'Carregando jogos do bolão...';
+      msg = 'Carregando jogos do bolão...';
     } else if (state.jogos.length === 0) {
-      emptyEl.textContent = 'Nenhuma aposta registrada neste bolão ainda.';
+      msg = 'Nenhuma aposta registrada neste bolão ainda.';
     } else if (state.filter === 'meus' && !viewerUid) {
-      emptyEl.textContent = 'Escolha seu nome em "Seus números" acima para ver apenas os seus jogos.';
+      msg = 'Escolha seu nome em "Destacar participante" acima para ver apenas os seus jogos.';
     } else if (searchQuery) {
-      emptyEl.textContent = `Nenhum participante encontrado para "${searchQuery}".`;
-    } else {
-      emptyEl.textContent = 'Nenhum jogo encontrado para este filtro.';
+      msg = `Nenhum participante encontrado para "${searchQuery}".`;
     }
+    if (emptyTextEl) emptyTextEl.textContent = msg;
+    else emptyEl.textContent = msg;
     return;
   }
 

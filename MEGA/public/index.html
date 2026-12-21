@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Bolão Mega-Sena</title>
     <meta name="description" content="Confira os números de todos os jogos do bolão e acompanhe o resultado oficial da Mega-Sena." />
-    <meta name="theme-color" content="#007A4D" />
+    <meta name="theme-color" content="#0D7A52" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Bolão Mega" />
     <meta property="og:title" content="Bolão Mega-Sena" />
     <meta property="og:description" content="Confira os números de todos os jogos do bolão e acompanhe o resultado oficial da Mega-Sena." />
-    <meta property="og:image" content="/img/hero-bolao.jpg" />
+    <meta property="og:image" content="/img/faixa-bolao-claro.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -97,45 +97,38 @@
 
     <!-- Authenticated Workspace -->
     <div id="app-shell" class="hidden min-h-dvh flex flex-col">
-      <!-- Single-Line Desktop Header / Compact Mobile Top Bar -->
+      <!-- 3-Zone Top Bar (Compact 52px Mobile / 60px Desktop) -->
       <header class="site-header sticky top-0 z-30 no-print">
-        <div class="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
-          <div class="flex items-center gap-3 min-w-0">
+        <div class="max-w-6xl mx-auto h-[52px] md:h-[60px] px-3 sm:px-6 flex items-center justify-between gap-4 md:gap-8">
+          <div class="flex items-center gap-2.5 min-w-0">
             <img
               src="/pwa-192x192.png"
               alt="Ícone Bolão Mega-Sena"
-              width="40"
-              height="40"
+              width="36"
+              height="36"
               referrerpolicy="no-referrer"
-              class="w-10 h-10 rounded-xl object-cover border border-emerald-900/10 shadow-xs shrink-0"
+              class="w-8 h-8 md:w-9 md:h-9 rounded-lg object-cover border border-emerald-900/10 shrink-0"
             />
-            <div class="min-w-0">
-              <div class="flex items-center gap-2 min-w-0">
-                <h1 id="header-bolao-title" class="font-bold text-lg sm:text-xl tracking-tight text-[var(--text-primary)] truncate">
-                  Mega da Virada 2026
-                </h1>
-                <span id="header-status-pill" class="hidden">
-                  Aberto
-                </span>
-              </div>
-              <p id="header-bolao-meta" class="type-sm text-[var(--text-muted)] tabular-nums truncate">
-                Concurso 3100 · 01/01 às 11h
-              </p>
+            <div class="flex items-center gap-2 min-w-0">
+              <h1 id="header-bolao-title" class="font-bold text-base sm:text-lg tracking-tight text-[var(--text-primary)] truncate">
+                Mega da Virada 2026
+              </h1>
+              <span id="header-status-pill" class="hidden">Aberto</span>
             </div>
           </div>
 
-          <!-- Desktop Single-Line Nav -->
-          <nav id="main-nav" class="hidden md:inline-flex segmented-group shrink-0" aria-label="Seções do aplicativo">
-            <button id="nav-tab-apostas" type="button" class="segmented-item" data-view="apostas" aria-selected="true">
+          <!-- Desktop Single-Line Nav (Zero-Pill Clean Text + Subtle Underline) -->
+          <nav id="main-nav" class="hidden md:flex items-center gap-6 shrink-0" aria-label="Seções do aplicativo">
+            <button id="nav-tab-apostas" type="button" class="desktop-nav-link" data-view="apostas" aria-selected="true">
               Jogos
             </button>
-            <button type="button" class="segmented-item" data-view="resultados" aria-selected="false">
+            <button type="button" class="desktop-nav-link" data-view="resultados" aria-selected="false">
               Resultados
             </button>
-            <button type="button" class="segmented-item hidden" data-view="admin" aria-selected="false">
+            <button type="button" class="desktop-nav-link hidden" data-view="admin" aria-selected="false">
               Dashboard
             </button>
-            <button type="button" class="segmented-item hidden" data-view="print" aria-selected="false">
+            <button type="button" class="desktop-nav-link hidden" data-view="print" aria-selected="false">
               Impressão A4
             </button>
           </nav>
@@ -145,7 +138,7 @@
             <button
               id="btn-header-login"
               type="button"
-              class="btn-transition touch-target gap-1.5 px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] type-sm font-semibold cursor-pointer"
+              class="btn-transition touch-target gap-1.5 px-3 py-1.5 rounded-lg border border-transparent hover:border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] type-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="3" y="11" width="18" height="11" rx="2" />
@@ -156,7 +149,7 @@
             <button
               id="btn-logout"
               type="button"
-              class="hidden btn-transition touch-target px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] type-sm font-semibold cursor-pointer"
+              class="hidden btn-transition touch-target px-3.5 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] type-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
             >
               Sair
             </button>
@@ -164,7 +157,7 @@
         </div>
       </header>
 
-      <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-4 main-safe-bottom space-y-5">
+      <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-5 main-safe-bottom space-y-3.5 sm:space-y-4">
         <!-- Offline Connectivity Indicator -->
         <div
           id="offline-banner"
@@ -176,52 +169,55 @@
         </div>
 
         <!-- View: Apostas e Todos os Jogos -->
-        <section id="view-apostas" class="space-y-5 no-print">
-          <!-- Participant Large Visual Hero -->
+        <section id="view-apostas" class="space-y-3.5 sm:space-y-4 no-print">
+          <!-- Low Discreet Serene Light Top Strip (Games immediately visible below on mobile) -->
           <div
             id="participant-hero"
-            class="relative overflow-hidden rounded-2xl bg-emerald-950 text-white border border-emerald-900/20 min-h-[13.5rem] sm:min-h-[16rem] flex items-end sm:items-center"
+            class="relative overflow-hidden rounded-2xl border border-[var(--border-subtle)] hero-strip-surface min-h-[5.5rem] sm:min-h-[6.5rem] flex items-center"
           >
             <img
-              src="/img/hero-bolao.jpg"
-              alt="Esferas esmeralda e douradas da Mega da Virada com trevo de quatro folhas"
+              src="/img/faixa-bolao-claro.jpg"
+              alt=""
+              aria-hidden="true"
               referrerpolicy="no-referrer"
-              class="absolute inset-0 w-full h-full object-cover object-right"
+              class="absolute inset-0 w-full h-full object-cover object-[88%_76%] sm:object-[82%_68%] pointer-events-none select-none"
             />
             <div
-              class="absolute inset-0 bg-gradient-to-r from-emerald-950/95 via-emerald-950/80 to-emerald-950/25 sm:to-emerald-950/15"
+              class="absolute inset-0 bg-gradient-to-r from-[#F7F9F7]/96 via-[#F7F9F7]/85 to-[#F7F9F7]/20 sm:via-[#F7F9F7]/70 sm:to-transparent pointer-events-none"
               aria-hidden="true"
             ></div>
-            <div class="relative z-10 p-5 sm:p-8 max-w-xl space-y-3">
-              <p id="hero-bolao-meta" class="type-sm font-semibold text-emerald-200 tabular-nums">
-                Concurso 3100 · 01/01 às 11h · 164 jogos oficiais
-              </p>
-              <h2 id="hero-bolao-title" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white [text-wrap:balance]">
-                Mega da Virada 2026
-              </h2>
-              <p class="type-body text-emerald-50/90 max-w-[46ch]">
-                Confira todas as dezenas registradas no bolão e acompanhe o sorteio oficial sem precisar fazer login.
-              </p>
-              <div class="flex flex-wrap items-center gap-2.5 pt-1">
+            <div class="relative z-10 w-full px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between gap-3">
+              <div class="min-w-0 space-y-1">
+                <p id="hero-bolao-meta" class="text-sm sm:text-base font-bold text-[var(--text-primary)] tabular-nums truncate">
+                  Concurso 3100 · 01/01 às 11h
+                </p>
+                <p id="hero-bolao-sub" class="text-xs sm:text-sm text-[var(--text-muted)] tabular-nums truncate">
+                  164 jogos · aguardando sorteio
+                </p>
+                <div
+                  id="hero-resultado-inline"
+                  class="hidden flex flex-wrap items-center gap-1.5 pt-0.5"
+                  aria-label="Dezenas sorteadas"
+                ></div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
                 <button
                   id="btn-hero-ver-resultado"
                   type="button"
-                  class="btn-transition touch-target gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-950 font-bold type-sm cursor-pointer"
+                  class="btn-transition touch-target gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-sm whitespace-nowrap cursor-pointer"
                 >
-                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                  <span>Ver resultado</span>
+                  <span>Resultado</span>
                 </button>
                 <button
                   type="button"
                   data-pwa-install
-                  class="hidden btn-transition touch-target gap-2 px-4 py-2.5 rounded-xl border border-white/35 bg-emerald-900/60 hover:bg-emerald-900/85 text-white font-semibold type-sm cursor-pointer"
+                  aria-label="Instalar aplicativo"
+                  title="Instalar aplicativo"
+                  class="hidden btn-transition icon-btn-target rounded-xl border border-[var(--border-subtle)] bg-white/90 hover:bg-white text-[var(--text-primary)] shrink-0 cursor-pointer"
                 >
                   <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
-                  <span>Instalar app</span>
                 </button>
               </div>
             </div>
@@ -482,7 +478,40 @@
 
             <!-- Right: All Group Games -->
             <section id="panel-jogos" class="lg:col-span-7 space-y-3">
-              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-5 space-y-3">
+              <!-- Participant Clean Standalone Search Bar (Shown when !isAdmin) -->
+              <div
+                id="jogos-numbers-finder"
+                class="flex items-center gap-1.5 h-12 pl-3.5 pr-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)] transition-colors"
+              >
+                <svg class="w-4 h-4 text-[var(--text-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <input
+                  id="jogos-dezenas-input"
+                  type="text"
+                  inputmode="text"
+                  enterkeyhint="search"
+                  placeholder="Ex.: 06 11 25 ou #42"
+                  aria-label="Filtrar jogos por dezenas ou número do jogo"
+                  autocomplete="off"
+                  class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/75 type-body tabular-nums focus-visible:outline-none"
+                />
+                <span id="jogos-numbers-count" class="text-xs font-semibold text-[var(--text-muted)] tabular-nums shrink-0 pr-2.5">
+                  164 jogos
+                </span>
+                <button
+                  id="btn-jogos-dezenas-clear"
+                  type="button"
+                  aria-label="Limpar filtro de dezenas"
+                  class="hidden icon-btn-target rounded-xl text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] font-bold text-lg shrink-0 cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+
+              <!-- Admin Jogos Controls Wrapper (Shown only for Admin) -->
+              <div id="jogos-admin-header" class="hidden bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="space-y-0.5 min-w-0">
                     <h2 class="type-heading font-bold text-[var(--text-primary)]">Jogos do bolão</h2>
@@ -497,34 +526,7 @@
                   </button>
                 </div>
 
-                <!-- Participant Numbers-Only Filter (Shown when !isAdmin) -->
-                <div id="jogos-numbers-finder" class="space-y-1.5">
-                  <label for="jogos-dezenas-input" class="block type-sm font-semibold text-[var(--text-primary)]">
-                    Filtrar por dezenas ou número do jogo
-                  </label>
-                  <div class="relative flex items-center">
-                    <input
-                      id="jogos-dezenas-input"
-                      type="text"
-                      inputmode="text"
-                      enterkeyhint="search"
-                      placeholder="Ex.: 06 11 25 ou #42"
-                      aria-label="Filtrar jogos por dezenas ou número do jogo"
-                      autocomplete="off"
-                      class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-page)] text-[var(--text-primary)] type-body tabular-nums"
-                    />
-                    <button
-                      id="btn-jogos-dezenas-clear"
-                      type="button"
-                      aria-label="Limpar filtro de dezenas"
-                      class="hidden absolute right-1.5 w-8 h-8 rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] font-bold type-body flex items-center justify-center cursor-pointer"
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Admin Participant Quick Finder (Shown only for Admin) -->
+                <!-- Admin Participant Quick Finder -->
                 <div id="jogos-quick-find" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div class="min-w-0">
                     <label for="jogos-my-name-select" class="block type-sm font-semibold text-[var(--text-primary)] mb-1">
@@ -551,13 +553,13 @@
                         placeholder="Digite um nome..."
                         aria-label="Buscar participante por nome"
                         autocomplete="off"
-                        class="w-full pl-3 pr-9 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] type-body"
+                        class="w-full pl-3 pr-11 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] type-body"
                       />
                       <button
                         id="btn-jogos-search-clear"
                         type="button"
                         aria-label="Limpar busca"
-                        class="hidden absolute right-1.5 w-8 h-8 rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] font-bold type-body flex items-center justify-center cursor-pointer"
+                        class="hidden absolute right-0.5 icon-btn-target rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] font-bold type-body cursor-pointer"
                       >
                         ×
                       </button>
@@ -573,52 +575,63 @@
                 </div>
               </div>
 
-              <div id="jogos-empty" class="hidden bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-8 text-center text-[var(--text-muted)] type-body"></div>
+              <div
+                id="jogos-empty"
+                class="hidden bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 sm:p-8 text-center space-y-3"
+              >
+                <p id="jogos-empty-text" class="text-[var(--text-muted)] type-body"></p>
+                <button
+                  id="btn-jogos-empty-clear"
+                  type="button"
+                  class="hidden btn-transition touch-target px-4 py-2 rounded-xl border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
+                >
+                  Limpar filtro
+                </button>
+              </div>
               <div id="jogos-list" class="space-y-3"></div>
             </section>
           </div>
         </section>
 
         <!-- View: Resultados -->
-        <section id="view-resultados" class="hidden space-y-5 no-print">
-          <!-- Waiting State (Large Visual Card) -->
+        <section id="view-resultados" class="hidden space-y-4 no-print">
+          <!-- Waiting State (Serene Light Centered Card) -->
           <div
             id="resultados-waiting"
-            class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch"
+            class="max-w-xl mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl overflow-hidden"
           >
-            <div class="lg:col-span-6 bg-[var(--bg-subtle)] min-h-[14rem] sm:min-h-[17rem]">
+            <div class="h-32 sm:h-40 bg-[var(--bg-subtle)] overflow-hidden">
               <img
-                src="/img/sorteio-espera-hero.jpg"
-                alt="Globo dourado com esferas da Mega-Sena aguardando o sorteio"
+                src="/img/resultado-espera-claro.jpg"
+                alt=""
+                aria-hidden="true"
                 referrerpolicy="no-referrer"
-                class="w-full h-full object-cover"
+                class="w-full h-full object-cover object-center"
               />
             </div>
-            <div class="lg:col-span-6 p-5 sm:p-7 flex flex-col justify-center space-y-4">
-              <div class="space-y-2">
-                <h2 id="resultados-waiting-title" class="type-screen font-extrabold text-[var(--text-primary)] [text-wrap:balance]">
-                  Aguardando o resultado
+            <div class="p-5 sm:p-6 text-center space-y-3.5">
+              <div class="space-y-1">
+                <h2 id="resultados-waiting-title" class="type-heading sm:text-xl font-bold text-[var(--text-primary)] [text-wrap:balance]">
+                  Aguardando sorteio oficial
                 </h2>
-                <p id="resultados-waiting-desc" class="type-body text-[var(--text-muted)] max-w-[56ch]"></p>
+                <p id="resultados-waiting-stats" class="type-sm text-[var(--text-muted)] tabular-nums">
+                  Concurso 3100 · 01/01 às 11h · 164 jogos concorrendo
+                </p>
               </div>
-              <p
-                id="resultados-waiting-stats"
-                class="type-body font-semibold text-[var(--text-primary)] bg-[var(--bg-page)] border border-[var(--border-subtle)] rounded-xl px-4 py-3 tabular-nums"
-              ></p>
-              <div class="flex flex-wrap items-center gap-2.5 pt-1">
-                <button
-                  id="btn-resultados-ir-apostas"
-                  type="button"
-                  class="btn-transition touch-target w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-body cursor-pointer"
-                >
-                  Ver jogos
-                </button>
+              <div class="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
                 <button
                   id="btn-resultados-check-now"
                   type="button"
-                  class="btn-transition touch-target w-full sm:w-auto px-4 py-2.5 rounded-xl border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
+                  class="btn-transition touch-target w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-sm cursor-pointer"
                 >
-                  Conferir sorteio agora
+                  Conferir agora
+                </button>
+                <button
+                  id="btn-resultados-ir-apostas"
+                  type="button"
+                  class="btn-transition touch-target w-full sm:w-auto px-4 py-2.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] font-semibold type-sm cursor-pointer"
+                >
+                  Ver jogos
                 </button>
                 <button
                   id="btn-resultados-ir-admin"
@@ -632,40 +645,75 @@
           </div>
 
           <!-- Published Results State -->
-          <div id="resultados-published" class="hidden space-y-5">
-            <div class="bg-emerald-950 text-white rounded-xl p-5 space-y-4">
-              <div class="space-y-1">
-                <h2 id="resultados-draw-title" class="type-screen font-extrabold text-white"></h2>
-                <p id="resultados-draw-meta" class="type-sm text-emerald-100 tabular-nums"></p>
+          <div id="resultados-published" class="hidden space-y-3.5 sm:space-y-4">
+            <!-- Serene Light Official Draw Card -->
+            <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-5 sm:p-6 space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+                <h2 id="resultados-draw-title" class="type-heading sm:text-xl font-bold text-[var(--text-primary)]"></h2>
+                <p id="resultados-draw-meta" class="type-sm text-[var(--text-muted)] tabular-nums"></p>
               </div>
-              <div id="resultados-draw-balls" class="flex flex-wrap gap-2.5"></div>
+              <div id="resultados-draw-balls" class="grid grid-cols-6 gap-2 sm:flex sm:flex-wrap sm:gap-2.5"></div>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4">
-                <p class="type-sm text-[var(--text-muted)]">Sena (6 acertos)</p>
-                <p id="res-count-sena" class="font-extrabold text-2xl text-emerald-800 tabular-nums mt-1">0</p>
+            <!-- Compact 4-Column KPI Strip -->
+            <div class="grid grid-cols-4 gap-2 sm:gap-3">
+              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl px-2 sm:px-3 py-3 text-center">
+                <p class="text-xs font-medium text-[var(--text-muted)]">Sena</p>
+                <p id="res-count-sena" class="font-extrabold text-xl sm:text-2xl text-[var(--accent)] tabular-nums mt-0.5">0</p>
               </div>
-              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4">
-                <p class="type-sm text-[var(--text-muted)]">Quina (5 acertos)</p>
-                <p id="res-count-quina" class="font-extrabold text-2xl text-emerald-800 tabular-nums mt-1">0</p>
+              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl px-2 sm:px-3 py-3 text-center">
+                <p class="text-xs font-medium text-[var(--text-muted)]">Quina</p>
+                <p id="res-count-quina" class="font-extrabold text-xl sm:text-2xl text-[var(--accent)] tabular-nums mt-0.5">0</p>
               </div>
-              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4">
-                <p class="type-sm text-[var(--text-muted)]">Quadra (4 acertos)</p>
-                <p id="res-count-quadra" class="font-extrabold text-2xl text-amber-900 tabular-nums mt-1">0</p>
+              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl px-2 sm:px-3 py-3 text-center">
+                <p class="text-xs font-medium text-[var(--text-muted)]">Quadra</p>
+                <p id="res-count-quadra" class="font-extrabold text-xl sm:text-2xl text-amber-800 tabular-nums mt-0.5">0</p>
               </div>
-              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-4">
-                <p class="type-sm text-[var(--text-muted)]">Melhor marca</p>
-                <p id="res-best-mark" class="font-extrabold text-xl text-[var(--text-primary)] tabular-nums mt-1">0 acertos</p>
+              <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl px-2 sm:px-3 py-3 text-center">
+                <p class="text-xs font-medium text-[var(--text-muted)]">Melhor</p>
+                <p id="res-best-mark" class="font-extrabold text-xl sm:text-2xl text-[var(--text-primary)] tabular-nums mt-0.5">0/6</p>
               </div>
             </div>
 
             <p
               id="res-personal-summary"
-              class="bg-[var(--accent-tint)] border border-emerald-200 text-emerald-950 rounded-xl px-4 py-3 font-semibold type-body tabular-nums"
+              class="hidden bg-[var(--accent-tint)] border border-emerald-200 text-emerald-950 rounded-xl px-4 py-3 font-semibold type-sm tabular-nums"
             ></p>
 
-            <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-5 space-y-3">
+            <!-- Participant Ranking Search Bar (Shown when !isAdmin) -->
+            <div
+              id="resultados-dezenas-finder"
+              class="flex items-center gap-1.5 h-12 pl-3.5 pr-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)] transition-colors"
+            >
+              <svg class="w-4 h-4 text-[var(--text-muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                id="resultados-dezenas-input"
+                type="text"
+                inputmode="text"
+                enterkeyhint="search"
+                placeholder="Filtrar dezenas ou #42"
+                aria-label="Filtrar ranking por dezenas ou número do jogo"
+                autocomplete="off"
+                class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/75 type-body tabular-nums focus-visible:outline-none"
+              />
+              <span id="resultados-numbers-count" class="text-xs font-semibold text-[var(--text-muted)] tabular-nums shrink-0 pr-2.5">
+                164 jogos
+              </span>
+              <button
+                id="btn-resultados-dezenas-clear"
+                type="button"
+                aria-label="Limpar filtro do ranking"
+                class="hidden icon-btn-target rounded-xl text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] font-bold text-lg shrink-0 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            <!-- Admin Ranking Filter Card (Shown only for Admin) -->
+            <div id="resultados-admin-header" class="hidden bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-5 space-y-3">
               <div class="space-y-0.5">
                 <h2 class="type-heading font-bold text-[var(--text-primary)]">Ranking dos jogos</h2>
                 <p class="type-sm text-[var(--text-muted)]">Ordenado do maior número de acertos para o menor.</p>
@@ -679,8 +727,17 @@
 
             <div
               id="resultados-ranking-empty"
-              class="hidden bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-8 text-center text-[var(--text-muted)] type-body"
-            ></div>
+              class="hidden bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 sm:p-8 text-center space-y-3"
+            >
+              <p id="resultados-ranking-empty-text" class="text-[var(--text-muted)] type-body"></p>
+              <button
+                id="btn-resultados-empty-clear"
+                type="button"
+                class="hidden btn-transition touch-target px-4 py-2 rounded-xl border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
+              >
+                Limpar filtro
+              </button>
+            </div>
             <div id="resultados-ranking-list" class="space-y-3"></div>
           </div>
         </section>
@@ -1205,29 +1262,28 @@
         </button>
 
         <button type="button" class="mobile-nav-item" data-view="apostas" data-mobile-tab="jogos" aria-selected="false">
-          <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round" />
           </svg>
           <span>Jogos</span>
-          <span id="mobile-nav-jogos-badge" class="mobile-nav-badge hidden">0</span>
         </button>
 
         <button type="button" class="mobile-nav-item" data-view="resultados" aria-selected="false">
-          <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
           <span>Resultados</span>
         </button>
 
         <button type="button" class="mobile-nav-item hidden" data-view="admin" aria-selected="false">
-          <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 13h6v7H4zM14 4h6v16h-6zM4 4h6v5H4z" stroke-linejoin="round" />
           </svg>
           <span>Dashboard</span>
         </button>
 
         <button type="button" class="mobile-nav-item hidden" data-view="print" aria-selected="false">
-          <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 9V4h12v5M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v6H6z" stroke-linejoin="round" />
           </svg>
           <span>Imprimir</span>
@@ -1430,6 +1486,70 @@
           >
             Entendi
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Auth Error / Unauthorized Domain Help Modal -->
+    <div
+      id="auth-error-modal"
+      class="hidden fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3 sm:p-4 no-print"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-error-title"
+    >
+      <div class="w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
+        <div class="space-y-1.5">
+          <h3 id="auth-error-title" class="type-heading font-bold text-[var(--text-primary)]">
+            Autorizar domínio no Firebase
+          </h3>
+          <p id="auth-error-message" class="type-body text-[var(--text-muted)]"></p>
+        </div>
+
+        <div id="auth-error-domain-box" class="hidden space-y-3 bg-[var(--bg-page)] border border-[var(--border-subtle)] rounded-xl p-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <code
+              id="auth-error-domain"
+              class="type-sm font-bold text-[var(--text-primary)] break-all"
+            ></code>
+            <button
+              id="btn-auth-copy-domain"
+              type="button"
+              class="btn-transition touch-target px-3 py-1.5 rounded-lg bg-[var(--accent-tint)] hover:bg-emerald-100 text-[var(--accent)] border border-emerald-200 font-semibold type-sm cursor-pointer shrink-0"
+            >
+              Copiar domínio
+            </button>
+          </div>
+          <ol class="space-y-1.5 type-sm text-[var(--text-muted)] list-decimal list-inside">
+            <li>Abra <strong>Authentication → Settings → Domínios autorizados</strong> no Firebase Console.</li>
+            <li>Clique em <strong>Adicionar domínio</strong>, cole o endereço acima e salve.</li>
+          </ol>
+        </div>
+
+        <div class="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 pt-1">
+          <button
+            id="btn-auth-error-close"
+            type="button"
+            class="btn-transition touch-target px-4 py-2.5 rounded-xl border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
+          >
+            Fechar
+          </button>
+          <button
+            id="btn-auth-redirect-fallback"
+            type="button"
+            class="hidden btn-transition touch-target px-4 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-sm cursor-pointer"
+          >
+            Entrar sem popup
+          </button>
+          <a
+            id="auth-error-console-link"
+            href="https://console.firebase.google.com/project/bolao-megasena-dl/authentication/settings"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hidden btn-transition touch-target inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-sm cursor-pointer"
+          >
+            Abrir Firebase Console
+          </a>
         </div>
       </div>
     </div>

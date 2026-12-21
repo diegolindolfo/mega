@@ -1,9 +1,10 @@
 /**
- * Dedicated, easy-to-read Results view for all participants (RF-05).
+ * Dedicated, serene Results view for all participants and Admins (RF-05).
  */
 import {
   getEffectiveViewerUid,
   setActiveView,
+  setResultadosSearchQuery,
   state,
   tryLoadPublicResultado
 } from './store.js';
@@ -11,6 +12,7 @@ import { getActiveResultado } from './jogos.js';
 import {
   clearChildren,
   createEl,
+  filterRankedResultados,
   formatDezena,
   getInitials,
   getPrizeInfo,
@@ -22,7 +24,7 @@ import {
 let resultsFilter = 'todos'; // 'todos' | 'meus' | 'pagos'
 
 /**
- * Initializes filter controls and navigation buttons on the Resultados page.
+ * Initializes filter controls, ranking search, and navigation buttons on the Resultados page.
  */
 export function initResultadosPage(onToast) {
   const filterGroup = document.getElementById('resultados-filter-group');
@@ -32,6 +34,22 @@ export function initResultadosPage(onToast) {
     resultsFilter = btn.dataset.rfilter;
     renderResultadosPage();
   });
+
+  const searchInput = document.getElementById('resultados-dezenas-input');
+  searchInput?.addEventListener('input', () => {
+    setResultadosSearchQuery(searchInput.value);
+  });
+
+  const clearResultadosSearch = () => {
+    if (searchInput) {
+      searchInput.value = '';
+      searchInput.focus();
+    }
+    setResultadosSearchQuery('');
+  };
+
+  document.getElementById('btn-resultados-dezenas-clear')?.addEventListener('click', clearResultadosSearch);
+  document.getElementById('btn-resultados-empty-clear')?.addEventListener('click', clearResultadosSearch);
 
   document.getElementById('btn-resultados-ir-apostas')?.addEventListener('click', () => {
     setActiveView('apostas', state.isAdmin ? undefined : 'jogos');
@@ -54,7 +72,7 @@ export function initResultadosPage(onToast) {
       }
     } finally {
       btnCheckNow.disabled = false;
-      btnCheckNow.textContent = 'Conferir sorteio agora';
+      btnCheckNow.textContent = 'Conferir agora';
     }
   });
 }
@@ -102,28 +120,21 @@ function getNumberedJogos() {
 
 function renderWaitingSummary() {
   const titleEl = document.getElementById('resultados-waiting-title');
-  const descEl = document.getElementById('resultados-waiting-desc');
   const statsEl = document.getElementById('resultados-waiting-stats');
 
   const total = state.jogos.length;
   const pagos = state.jogos.filter((j) => Boolean(j.pago)).length;
   const pendentes = total - pagos;
+  const drawSuffix = Number(state.config.concurso) === 3100 ? ' · 01/01 às 11h' : '';
 
   if (titleEl) {
-    titleEl.textContent = `Concurso ${state.config.concurso} aguardando sorteio`;
-  }
-  if (descEl) {
-    descEl.textContent =
-      'As dezenas sorteadas e o ranking de acertos aparecerão aqui assim que o resultado oficial for divulgado.';
+    titleEl.textContent = 'Aguardando sorteio oficial';
   }
   if (statsEl) {
     if (state.isAdmin) {
-      statsEl.textContent = `${pluralize(total, 'jogo')} · ${pluralize(pagos, 'pago')} · ${pluralize(
-        pendentes,
-        'pendente'
-      )}`;
+      statsEl.textContent = `Concurso ${state.config.concurso}${drawSuffix} · ${pluralize(total, 'jogo')} (${pluralize(pagos, 'pago')}, ${pluralize(pendentes, 'pendente')})`;
     } else {
-      statsEl.textContent = `${pluralize(total, 'jogo')} concorrendo no Concurso ${state.config.concurso}`;
+      statsEl.textContent = `Concurso ${state.config.concurso}${drawSuffix} · ${pluralize(total, 'jogo')} concorrendo`;
     }
   }
 }
@@ -134,10 +145,10 @@ function renderPublishedDraw(resultado) {
   const ballsEl = document.getElementById('resultados-draw-balls');
 
   if (titleEl) {
-    titleEl.textContent = `${state.config.titulo || 'Bolão Mega-Sena'} · Concurso ${resultado.concurso}`;
+    titleEl.textContent = `Resultado oficial · Concurso ${resultado.concurso}`;
   }
   if (metaEl) {
-    metaEl.textContent = `Sorteio: ${resultado.data} · Fonte: ${resultado.fonte}`;
+    metaEl.textContent = `${resultado.data} · ${resultado.fonte}`;
   }
   if (ballsEl) {
     clearChildren(ballsEl);
@@ -166,8 +177,7 @@ function renderScoreSummary(resultado) {
   if (quinaEl) quinaEl.textContent = String(summary.quinaCount);
   if (quadraEl) quadraEl.textContent = String(summary.quadraCount);
   if (bestEl) {
-    bestEl.textContent =
-      summary.totalJogos === 0 ? '0 jogos' : pluralize(summary.bestHits, 'acerto');
+    bestEl.textContent = summary.totalJogos === 0 ? '0/6' : `${summary.bestHits}/6`;
   }
 
   if (personalEl) {
@@ -194,9 +204,16 @@ function renderScoreSummary(resultado) {
 }
 
 function renderRankedGames(resultado) {
+  const participantFinder = document.getElementById('resultados-dezenas-finder');
+  const adminHeader = document.getElementById('resultados-admin-header');
   const filterGroup = document.getElementById('resultados-filter-group');
+  const searchInput = document.getElementById('resultados-dezenas-input');
+  const countEl = document.getElementById('resultados-numbers-count');
+  const btnClear = document.getElementById('btn-resultados-dezenas-clear');
   const listEl = document.getElementById('resultados-ranking-list');
   const emptyEl = document.getElementById('resultados-ranking-empty');
+  const emptyTextEl = document.getElementById('resultados-ranking-empty-text');
+  const btnEmptyClear = document.getElementById('btn-resultados-empty-clear');
 
   const numberedJogos = getNumberedJogos();
   const viewerUid = state.isAdmin ? getEffectiveViewerUid() : '';
@@ -205,61 +222,84 @@ function renderRankedGames(resultado) {
 
   if (!listEl || !emptyEl) return;
 
-  const scoreStyles = {
-    sena: 'bg-emerald-700 text-white border-emerald-700',
-    quina: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-    quadra: 'bg-amber-100 text-amber-900 border-amber-300',
-    hit: 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-subtle)]',
-    none: 'bg-white text-[var(--text-muted)] border-[var(--border-subtle)]'
-  };
+  participantFinder?.classList.toggle('hidden', state.isAdmin);
+  adminHeader?.classList.toggle('hidden', !state.isAdmin);
 
   // Numbers-only ranking grid for participants (zero names, zero avatars, zero payment labels)
   if (!state.isAdmin) {
-    filterGroup?.classList.add('hidden');
-    clearChildren(listEl);
-    listEl.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3';
+    const queryText = state.resultadosSearchQuery.trim();
+    if (searchInput && searchInput.value !== state.resultadosSearchQuery) {
+      searchInput.value = state.resultadosSearchQuery;
+    }
+    btnClear?.classList.toggle('hidden', !queryText);
 
-    if (summary.ranked.length === 0) {
+    const filteredRanked = filterRankedResultados(summary.ranked, queryText);
+    if (countEl) {
+      countEl.textContent = queryText
+        ? `${filteredRanked.length} de ${summary.ranked.length}`
+        : pluralize(summary.ranked.length, 'jogo');
+    }
+
+    clearChildren(listEl);
+    listEl.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3';
+
+    if (filteredRanked.length === 0) {
       emptyEl.classList.remove('hidden');
-      emptyEl.textContent = 'Nenhum jogo foi cadastrado neste bolão.';
+      const msg =
+        summary.ranked.length === 0
+          ? 'Nenhum jogo foi cadastrado neste bolão.'
+          : `Nenhum jogo encontrado para "${queryText}".`;
+      if (emptyTextEl) emptyTextEl.textContent = msg;
+      else emptyEl.textContent = msg;
+      btnEmptyClear?.classList.toggle('hidden', !queryText);
       return;
     }
 
     emptyEl.classList.add('hidden');
+    btnEmptyClear?.classList.add('hidden');
 
-    summary.ranked.forEach((jogo, idx) => {
+    filteredRanked.forEach(({ jogo, rank }) => {
       const prize = getPrizeInfo(jogo.hits);
-      const rankBadge = createEl('span', {
-        className: `px-2.5 py-1 rounded-lg border font-bold type-sm tabular-nums shrink-0 ${scoreStyles[prize.tier]}`,
-        text: prize.label
-      });
 
       const topRow = createEl('div', {
         className: 'flex items-center justify-between gap-2',
         children: [
           createEl('div', {
-            className: 'flex items-center gap-2 min-w-0',
+            className: 'flex items-center gap-1.5 min-w-0',
             children: [
               createEl('span', {
-                className: 'type-sm font-bold text-[var(--text-muted)] tabular-nums',
-                text: `#${idx + 1}`
+                className: 'text-xs font-bold text-[var(--text-muted)] tabular-nums',
+                text: `#${rank}`
               }),
               createEl('span', {
-                className: 'type-sm font-bold text-[var(--text-primary)] tabular-nums',
+                className: 'text-xs text-[var(--border-strong)]',
+                text: '·'
+              }),
+              createEl('span', {
+                className: 'text-xs font-semibold text-[var(--text-primary)] tabular-nums',
                 text: `Jogo ${String(jogo.numero).padStart(3, '0')}`
               })
             ]
           }),
-          rankBadge
+          createEl('span', {
+            className: `text-xs font-bold tabular-nums shrink-0 ${
+              jogo.hits >= 5
+                ? 'text-[var(--accent)]'
+                : jogo.hits === 4
+                  ? 'text-amber-800'
+                  : 'text-[var(--text-muted)]'
+            }`,
+            text: prize.label
+          })
         ]
       });
 
       const ballsRow = createEl('div', {
-        className: 'grid grid-cols-6 gap-1.5',
+        className: 'grid grid-cols-6 gap-2',
         children: (jogo.dezenas || []).map((num) => {
           const isHit = hitSet.has(Number(num));
           return createEl('span', {
-            className: `dezena-pill dezena-pill--card w-full ${isHit ? 'dezena-pill--hit' : 'dezena-pill--dim'}`,
+            className: `dezena-pill dezena-pill--card ${isHit ? 'dezena-pill--hit' : 'dezena-pill--dim'}`,
             text: formatDezena(num)
           });
         })
@@ -267,9 +307,9 @@ function renderRankedGames(resultado) {
 
       listEl.appendChild(
         createEl('article', {
-          className: `border rounded-2xl p-4 space-y-3 ${
+          className: `border rounded-2xl px-3.5 py-3 sm:p-4 space-y-2.5 ${
             jogo.hits >= 4
-              ? 'bg-emerald-50/40 border-emerald-300'
+              ? 'bg-[#F2FAF6] border-emerald-300'
               : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
           }`,
           children: [topRow, ballsRow]
@@ -280,6 +320,14 @@ function renderRankedGames(resultado) {
   }
 
   // Admin full ranking view (with participant names, avatars, and filters)
+  const scoreStyles = {
+    sena: 'bg-emerald-700 text-white border-emerald-700',
+    quina: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+    quadra: 'bg-amber-100 text-amber-900 border-amber-300',
+    hit: 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-subtle)]',
+    none: 'bg-white text-[var(--text-muted)] border-[var(--border-subtle)]'
+  };
+
   if (filterGroup) {
     filterGroup.classList.remove('hidden');
     filterGroup.classList.add('grid-cols-3');
@@ -299,15 +347,18 @@ function renderRankedGames(resultado) {
 
   clearChildren(listEl);
   listEl.className = 'space-y-3';
+  btnEmptyClear?.classList.add('hidden');
 
   if (filtered.length === 0) {
     emptyEl.classList.remove('hidden');
-    emptyEl.textContent =
+    const msg =
       state.jogos.length === 0
         ? 'Nenhum jogo foi cadastrado neste bolão.'
         : resultsFilter === 'meus' && !viewerUid
           ? 'Selecione um participante na aba Jogos para filtrar apenas os seus jogos.'
           : 'Nenhum jogo encontrado com o filtro selecionado.';
+    if (emptyTextEl) emptyTextEl.textContent = msg;
+    else emptyEl.textContent = msg;
     return;
   }
 

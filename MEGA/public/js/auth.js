@@ -2,37 +2,69 @@
  * Firebase Google OAuth session management (RF-01).
  */
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
-import { auth, googleProvider } from './firebase-config.js';
+import { auth, firebaseConfig, googleProvider } from './firebase-config.js';
 import {
   loadPublicSnapshot,
   setAuthUser,
   startRealtimeListeners,
   stopRealtimeListeners
 } from './store.js';
+import { formatAuthError } from './utils.js';
 
 /**
- * Initiates Google sign-in via popup with friendly pt-BR error messages.
- * @returns {Promise<void>}
+ * Checks whether the app is running inside an embedded iframe (e.g., preview frame).
+ * @returns {boolean}
+ */
+export function isInIframe() {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function buildAuthError(err) {
+  const info = formatAuthError(err, window.location.hostname, firebaseConfig.projectId);
+  const error = new Error(info.message);
+  error.code = info.code;
+  error.authInfo = info;
+  return error;
+}
+
+/**
+ * Initiates Google sign-in via popup (primary) with structured pt-BR error diagnostics.
+ * Automatically falls back to redirect ONLY on top-level browsers when popups are unsupported.
+ * @returns {Promise<import('firebase/auth').User|null>}
  */
 export async function loginWithGoogle() {
   try {
-    await signInWithPopup(auth, googleProvider);
+    const result = await signInWithPopup(auth, googleProvider);
+    return result?.user || null;
   } catch (err) {
     const code = err?.code || '';
-    if (code === 'auth/popup-closed-by-user') {
-      throw new Error('Login cancelado antes de concluir.');
+    if (code === 'auth/operation-not-supported-in-this-environment' && !isInIframe()) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
     }
-    if (code === 'auth/popup-blocked') {
-      throw new Error('O navegador bloqueou a janela do Google. Permita popups para entrar.');
-    }
-    if (code === 'auth/unauthorized-domain') {
-      throw new Error('Domínio não autorizado no Firebase Authentication.');
-    }
-    throw new Error('Não foi possível entrar com o Google. Tente novamente.');
+    throw buildAuthError(err);
+  }
+}
+
+/**
+ * Explicit redirect sign-in fallback for top-level mobile browsers / standalone PWAs when popups are blocked.
+ * @returns {Promise<void>}
+ */
+export async function loginWithGoogleRedirect() {
+  try {
+    await signInWithRedirect(auth, googleProvider);
+  } catch (err) {
+    throw buildAuthError(err);
   }
 }
 
@@ -51,6 +83,13 @@ export async function logoutUser() {
  * @param {(message: string, err?: unknown) => void} onError
  */
 export function initAuthObserver(onError) {
+  getRedirectResult(auth).catch((err) => {
+    if (err && onError) {
+      const info = formatAuthError(err, window.location.hostname, firebaseConfig.projectId);
+      onError(info.message, err);
+    }
+  });
+
   onAuthStateChanged(auth, (user) => {
     setAuthUser(user);
     if (user) {

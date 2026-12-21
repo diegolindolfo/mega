@@ -45,6 +45,7 @@ export const state = {
   includeLegacyJogos: false,
   selectedParticipantUid: readSavedParticipantUid(),
   jogosSearchQuery: '',
+  resultadosSearchQuery: '',
   filter: 'todos', // 'todos' | 'meus' | 'pagos' | 'pendentes'
   activeView: 'apostas', // 'apostas' | 'resultados' | 'admin' | 'print'
   mobileApostasTab: 'jogos', // 'cartela' | 'jogos'
@@ -90,6 +91,11 @@ export function setSelectedParticipantUid(uid) {
 
 export function setJogosSearchQuery(queryText) {
   state.jogosSearchQuery = String(queryText || '');
+  notifyState();
+}
+
+export function setResultadosSearchQuery(queryText) {
+  state.resultadosSearchQuery = String(queryText || '');
   notifyState();
 }
 

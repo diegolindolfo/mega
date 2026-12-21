@@ -205,10 +205,10 @@ test('resolveAdminRole distinguishes root admin, dynamic admin, and regular user
   });
 });
 
-test('lote-pdf-inicial.json contains 165 valid Mega-Sena bets from the updated batch', () => {
+test('lote-pdf-inicial.json contains 170 valid Mega-Sena bets from the updated batch', () => {
   const raw = fs.readFileSync(path.resolve('public/data/lote-pdf-inicial.json'), 'utf8');
   const items = JSON.parse(raw);
-  assert.equal(items.length, 165);
+  assert.equal(items.length, 170);
   for (const item of items) {
     assert.ok(item.userName && typeof item.userName === 'string');
     assert.equal(typeof item.pago, 'boolean');
@@ -393,10 +393,10 @@ test('filterRankedResultados filters by dezenas or #numero while preserving real
   assert.equal(none.length, 0);
 });
 
-test('jogos-publicos.json contains 165 valid games with zero participant names', () => {
+test('jogos-publicos.json contains 170 valid games with zero participant names', () => {
   const raw = fs.readFileSync(path.resolve('public/data/jogos-publicos.json'), 'utf8');
   const items = JSON.parse(raw);
-  assert.equal(items.length, 165);
+  assert.equal(items.length, 170);
   items.forEach((item, idx) => {
     assert.equal(item.numero, idx + 1);
     assert.equal('userName' in item, false);

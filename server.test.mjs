@@ -34,7 +34,7 @@ test('server serves index.html, static assets with no-cache, JSON data, SPA fall
     const jsonRes = await fetch(`${srv.baseUrl}/data/lote-pdf-inicial.json`);
     assert.equal(jsonRes.status, 200);
     const items = await jsonRes.json();
-    assert.equal(items.length, 165);
+    assert.equal(items.length, 170);
 
     const spaRes = await fetch(`${srv.baseUrl}/resultados`);
     assert.equal(spaRes.status, 200);
@@ -61,7 +61,7 @@ test('server serves index.html, static assets with no-cache, JSON data, SPA fall
     const pubJogosRes = await fetch(`${srv.baseUrl}/data/jogos-publicos.json`);
     assert.equal(pubJogosRes.status, 200);
     const pubJogos = await pubJogosRes.json();
-    assert.equal(pubJogos.length, 165);
+    assert.equal(pubJogos.length, 170);
     assert.equal('userName' in pubJogos[0], false);
 
     const badContestRes = await fetch(`${srv.baseUrl}/api/resultado/abc`);

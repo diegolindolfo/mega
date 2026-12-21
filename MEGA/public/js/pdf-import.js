@@ -425,7 +425,7 @@ async function replaceDatabaseWithPresetBatch({ onToast, onConfirmReplace }) {
     isImporting = false;
     if (btnReplace) {
       btnReplace.disabled = false;
-      btnReplace.textContent = 'Substituir banco pelos 165 jogos';
+      btnReplace.textContent = 'Substituir banco pelos 170 jogos';
     }
     renderPdfImportReview(onToast);
   }

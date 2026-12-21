@@ -53,6 +53,7 @@ export const PARTICIPANTES_CONFIRMADOS = [
   'Lenisvaldo',
   'Leonor',
   'Livania',
+  'Luan',
   'Mara',
   'Margarida',
   'Maria Linhares',

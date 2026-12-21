@@ -194,5 +194,6 @@
   { "celula": "", "userName": "Wellignton", "pago": true, "dezenas": [9, 16, 22, 28, 32, 34] },
   { "celula": "", "userName": "Wellignton", "pago": true, "dezenas": [5, 30, 32, 34, 40, 50] },
   { "celula": "", "userName": "Wellignton", "pago": true, "dezenas": [20, 29, 36, 46, 49, 60] },
-  { "celula": "", "userName": "Wellignton", "pago": true, "dezenas": [12, 24, 36, 42, 52, 60] }
+  { "celula": "", "userName": "Wellignton", "pago": true, "dezenas": [12, 24, 36, 42, 52, 60] },
+  { "celula": "", "userName": "Wellignton", "pago": true, "dezenas": [2, 4, 6, 8, 12, 15] }
 ]

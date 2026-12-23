@@ -614,6 +614,11 @@
                 <h2 id="resultados-waiting-title" class="type-heading sm:text-xl font-bold text-[var(--text-primary)] [text-wrap:balance]">
                   Aguardando sorteio oficial
                 </h2>
+                <p
+                  id="resultados-waiting-countdown"
+                  class="hidden text-lg sm:text-xl font-bold text-[var(--accent)] tabular-nums pt-0.5"
+                  aria-live="off"
+                ></p>
                 <p id="resultados-waiting-stats" class="type-sm text-[var(--text-muted)] tabular-nums">
                   Concurso 3100 · 01/01 às 11h · 170 jogos concorrendo
                 </p>
@@ -641,6 +646,15 @@
                   Atualizar resultado (Admin)
                 </button>
               </div>
+              <div class="pt-0.5">
+                <button
+                  type="button"
+                  data-open-regras
+                  class="touch-target px-2 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent)] underline underline-offset-4 cursor-pointer"
+                >
+                  Regras de participação e divisão
+                </button>
+              </div>
             </div>
           </div>
 
@@ -653,6 +667,24 @@
                 <p id="resultados-draw-meta" class="type-sm text-[var(--text-muted)] tabular-nums"></p>
               </div>
               <div id="resultados-draw-balls" class="grid grid-cols-6 gap-2 sm:flex sm:flex-wrap sm:gap-2.5"></div>
+              <div class="pt-1 flex flex-wrap items-center gap-4 border-t border-[var(--border-subtle)]">
+                <button
+                  id="btn-toggle-simulador-published"
+                  type="button"
+                  aria-expanded="false"
+                  aria-controls="simulador-section"
+                  class="touch-target px-1 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"
+                >
+                  Simular outro resultado
+                </button>
+                <button
+                  type="button"
+                  data-open-regras
+                  class="touch-target px-1 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent)] underline underline-offset-4 cursor-pointer"
+                >
+                  Regras de divisão
+                </button>
+              </div>
             </div>
 
             <!-- Compact 4-Column KPI Strip -->
@@ -739,6 +771,107 @@
               </button>
             </div>
             <div id="resultados-ranking-list" class="space-y-3"></div>
+          </div>
+
+          <!-- Lightweight Draw Simulator (visible while waiting; toggled behind button when official result is published) -->
+          <div id="simulador-section" class="space-y-3.5 sm:space-y-4 pt-1">
+            <div class="max-w-xl mx-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-5 sm:p-6 space-y-3.5">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <div class="space-y-0.5 min-w-0">
+                  <h3 class="type-heading font-bold text-[var(--text-primary)]">Simular um sorteio</h3>
+                  <p class="type-sm text-[var(--text-muted)]">
+                    Digite 6 dezenas ou gere um teste para conferir contra todos os jogos.
+                  </p>
+                </div>
+              </div>
+
+              <form id="simulador-form" class="flex flex-col sm:flex-row gap-2" novalidate>
+                <div class="flex-1 flex items-center gap-1 h-12 pl-3.5 pr-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] focus-within:border-[var(--accent)] transition-colors min-w-0">
+                  <input
+                    id="simulador-input"
+                    type="text"
+                    inputmode="numeric"
+                    enterkeyhint="done"
+                    placeholder="Ex.: 04 12 23 38 45 60"
+                    aria-label="Digite 6 dezenas de 01 a 60 para simular"
+                    autocomplete="off"
+                    class="flex-1 min-w-0 bg-transparent border-0 outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/75 type-body tabular-nums focus-visible:outline-none"
+                  />
+                  <button
+                    id="btn-simulador-clear"
+                    type="button"
+                    aria-label="Limpar dezenas simuladas"
+                    class="hidden icon-btn-target rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] font-bold text-lg shrink-0 cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </div>
+                <button
+                  id="btn-simulador-random"
+                  type="button"
+                  class="btn-transition touch-target px-4 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] hover:bg-[#E4ECE6] text-[var(--text-primary)] font-semibold type-sm whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Sortear teste
+                </button>
+              </form>
+
+              <p
+                id="simulador-feedback"
+                class="hidden type-sm text-amber-800"
+                role="status"
+                aria-live="polite"
+              ></p>
+            </div>
+
+            <!-- Simulation Output (clearly separated from official results) -->
+            <div id="simulador-results-wrap" class="hidden space-y-3.5 sm:space-y-4">
+              <div class="bg-[var(--bg-surface)] border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border-subtle)]">
+                  <p class="type-sm font-semibold text-amber-900">
+                    Simulação · não é o resultado oficial
+                  </p>
+                  <button
+                    id="btn-simulador-reset"
+                    type="button"
+                    class="btn-transition touch-target px-3 py-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] font-semibold type-sm whitespace-nowrap cursor-pointer"
+                  >
+                    Limpar simulação
+                  </button>
+                </div>
+                <div id="simulador-balls" class="grid grid-cols-6 gap-2 sm:flex sm:flex-wrap sm:gap-2.5"></div>
+              </div>
+
+              <div class="grid grid-cols-4 gap-2 sm:gap-3">
+                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl px-2 sm:px-3 py-3 text-center">
+                  <p class="text-xs font-medium text-[var(--text-muted)]">Sena</p>
+                  <p id="sim-count-sena" class="font-extrabold text-xl sm:text-2xl text-[var(--accent)] tabular-nums mt-0.5">0</p>
+                </div>
+                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl px-2 sm:px-3 py-3 text-center">
+                  <p class="text-xs font-medium text-[var(--text-muted)]">Quina</p>
+                  <p id="sim-count-quina" class="font-extrabold text-xl sm:text-2xl text-[var(--accent)] tabular-nums mt-0.5">0</p>
+                </div>
+                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl px-2 sm:px-3 py-3 text-center">
+                  <p class="text-xs font-medium text-[var(--text-muted)]">Quadra</p>
+                  <p id="sim-count-quadra" class="font-extrabold text-xl sm:text-2xl text-amber-800 tabular-nums mt-0.5">0</p>
+                </div>
+                <div class="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl px-2 sm:px-3 py-3 text-center">
+                  <p class="text-xs font-medium text-[var(--text-muted)]">Melhor</p>
+                  <p id="sim-best-mark" class="font-extrabold text-xl sm:text-2xl text-[var(--text-primary)] tabular-nums mt-0.5">0/6</p>
+                </div>
+              </div>
+
+              <div id="simulador-ranking-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3"></div>
+
+              <div class="flex justify-center pt-1">
+                <button
+                  id="btn-simulador-show-all"
+                  type="button"
+                  class="hidden btn-transition touch-target px-5 py-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold type-sm cursor-pointer"
+                >
+                  Ver todos os jogos
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1245,6 +1378,18 @@
             <div id="print-grid" class="print-grid print-cols-2"></div>
           </div>
         </section>
+
+        <!-- Quiet Footer with Participation Rules Link -->
+        <footer class="mt-8 pt-5 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--text-muted)] no-print">
+          <p class="tabular-nums">Bolão coletivo · 35 participantes · 175 jogos previstos</p>
+          <button
+            type="button"
+            data-open-regras
+            class="touch-target px-2 font-semibold text-[var(--text-muted)] hover:text-[var(--accent)] underline underline-offset-4 cursor-pointer whitespace-nowrap"
+          >
+            Regras de participação e divisão
+          </button>
+        </footer>
       </main>
 
       <!-- Mobile Bottom Navigation Bar (< 768px) -->
@@ -1550,6 +1695,73 @@
           >
             Abrir Firebase Console
           </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Participation & Prize Division Rules Modal -->
+    <div
+      id="regras-modal"
+      class="hidden fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3 sm:p-4 no-print"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="regras-modal-title"
+    >
+      <div class="w-full max-w-lg max-h-[85dvh] overflow-y-auto bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
+        <div class="flex items-start justify-between gap-3 pb-3 border-b border-[var(--border-subtle)]">
+          <h3 id="regras-modal-title" class="type-heading font-bold text-[var(--text-primary)] [text-wrap:balance]">
+            Regra de participação e divisão de eventual premiação do bolão
+          </h3>
+          <button
+            id="btn-regras-close-top"
+            type="button"
+            aria-label="Fechar regras do bolão"
+            class="icon-btn-target rounded-xl text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] font-bold text-xl shrink-0 cursor-pointer"
+          >
+            ×
+          </button>
+        </div>
+
+        <div class="space-y-3.5 type-body text-[var(--text-primary)] leading-relaxed">
+          <p>
+            Pessoal, considerando que nosso grupo é composto por <strong>35 participantes</strong>, e que cada pessoa contribuiu com 5 jogos, gostaria de propor que estabeleçamos uma regra clara e transparente para o funcionamento do nosso bolão.
+          </p>
+
+          <ol class="space-y-2.5 pl-5 list-decimal text-[var(--text-primary)]">
+            <li>
+              <strong>Participação coletiva:</strong> todos os jogos realizados pelos participantes integrarão o bolão coletivo, totalizando 175 jogos.
+            </li>
+            <li>
+              <strong>Divisão da premiação:</strong> qualquer prêmio obtido, independentemente da quantidade de jogos premiados ou do valor recebido, será dividido igualmente entre os 35 participantes.
+            </li>
+            <li>
+              <strong>Igualdade de direitos:</strong> todos terão exatamente o mesmo direito à premiação, não importando quem elaborou o jogo ou quem eventualmente tenha acertado os números.
+            </li>
+            <li>
+              <strong>Transparência:</strong> os comprovantes de todos os jogos e eventuais resultados deverão ser compartilhados no grupo, para conhecimento de todos.
+            </li>
+            <li>
+              <strong>Compromisso coletivo:</strong> ao participar, todos concordam com essas regras, evitando interpretações diferentes ou questionamentos posteriores.
+            </li>
+          </ol>
+
+          <p>
+            Nosso objetivo é que o bolão seja uma iniciativa coletiva, baseada na confiança, na transparência e, principalmente, na igualdade entre todos os participantes. Se houver premiação, ela será de todos e deverá ser distribuída igualmente entre os 35 integrantes.
+          </p>
+
+          <p class="font-semibold text-[var(--text-primary)]">
+            Conto com a concordância de todos.
+          </p>
+        </div>
+
+        <div class="flex justify-end pt-2 border-t border-[var(--border-subtle)]">
+          <button
+            id="btn-regras-close"
+            type="button"
+            class="btn-transition touch-target px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold type-sm cursor-pointer"
+          >
+            Entendi
+          </button>
         </div>
       </div>
     </div>

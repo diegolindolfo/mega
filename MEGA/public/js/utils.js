@@ -1016,4 +1016,124 @@ export function formatAuthError(err, hostname = '', projectId = 'bolao-megasena-
   };
 }
 
+/**
+ * Known official draw schedule timestamps (America/Sao_Paulo, UTC-3) keyed by contest number.
+ */
+export const DRAW_SCHEDULE_BY_CONCURSO = Object.freeze({
+  3100: '2027-01-01T11:00:00-03:00'
+});
 
+/**
+ * Resolves the target draw timestamp (ms) for a given contest number.
+ * @param {number|string} concurso
+ * @param {object|null} [config]
+ * @returns {number|null}
+ */
+export function getDrawTargetDate(concurso, config = null) {
+  const customIso = config?.dataSorteioIso;
+  if (typeof customIso === 'string' && customIso.trim()) {
+    const parsed = Date.parse(customIso.trim());
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const iso = DRAW_SCHEDULE_BY_CONCURSO[Number(concurso)];
+  if (!iso) return null;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Formats a serene, compact countdown for display in the hero strip and waiting card.
+ * Switches to seconds only during the final 24 hours to keep reading calm and save battery.
+ * @param {number|null} targetMs
+ * @param {number} [nowMs=Date.now()]
+ * @returns {{
+ *   status: 'none'|'days'|'last24h'|'started',
+ *   label: string,
+ *   heroLabel: string,
+ *   days: number,
+ *   hours: number,
+ *   minutes: number,
+ *   seconds: number,
+ *   tickMs: number
+ * }}
+ */
+export function computeDrawCountdown(targetMs, nowMs = Date.now()) {
+  if (!Number.isFinite(targetMs)) {
+    return {
+      status: 'none',
+      label: '',
+      heroLabel: '',
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      tickMs: 60000
+    };
+  }
+
+  const diffMs = targetMs - nowMs;
+  if (diffMs <= 0) {
+    return {
+      status: 'started',
+      label: 'Sorteio em andamento ou aguardando divulgação',
+      heroLabel: 'aguardando divulgação',
+      days: 0,
+      hours: 0,
+      minutes: 0,
+      seconds: 0,
+      tickMs: 60000
+    };
+  }
+
+  const totalSeconds = Math.floor(diffMs / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad2 = (v) => String(v).padStart(2, '0');
+
+  if (days >= 1) {
+    return {
+      status: 'days',
+      label: `Faltam ${days}d ${hours}h ${pad2(minutes)}min`,
+      heroLabel: `faltam ${days}d ${hours}h`,
+      days,
+      hours,
+      minutes,
+      seconds,
+      tickMs: 60000
+    };
+  }
+
+  return {
+    status: 'last24h',
+    label: `Faltam ${pad2(hours)}h ${pad2(minutes)}min ${pad2(seconds)}s`,
+    heroLabel: `faltam ${pad2(hours)}h ${pad2(minutes)}min`,
+    days,
+    hours,
+    minutes,
+    seconds,
+    tickMs: 1000
+  };
+}
+
+/**
+ * Slices ranked simulated games so mobile stays light while never hiding any Quadra/Quina/Sena hit.
+ * @param {Array<{ hits?: number }>} ranked
+ * @param {boolean} showAll
+ * @param {number} [minPreview=12]
+ * @returns {{ items: Array<object>, hiddenCount: number, showingAll: boolean }}
+ */
+export function buildSimulationPreview(ranked, showAll, minPreview = 12) {
+  const list = Array.isArray(ranked) ? ranked : [];
+  if (showAll || list.length <= minPreview) {
+    return { items: list, hiddenCount: 0, showingAll: true };
+  }
+  const prizeCount = list.filter((g) => Number(g?.hits) >= 4).length;
+  const limit = Math.min(list.length, Math.max(minPreview, prizeCount));
+  return {
+    items: list.slice(0, limit),
+    hiddenCount: Math.max(0, list.length - limit),
+    showingAll: limit >= list.length
+  };
+}

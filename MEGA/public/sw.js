@@ -3,7 +3,7 @@
  * Caches core app shell, icons, visuals, and public games for instant/offline viewing
  * while keeping Firebase Auth/Firestore and API calls always live from network.
  */
-const CACHE_NAME = 'bolao-mega-v3';
+const CACHE_NAME = 'bolao-mega-v4';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',

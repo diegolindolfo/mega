@@ -6,6 +6,8 @@ import path from 'node:path';
 import {
   buildChaveUnica,
   buildOrigemWithConcurso,
+  buildSimulationPreview,
+  computeDrawCountdown,
   computeParticipationRoster,
   countHits,
   extractConcursoFromJogo,
@@ -13,6 +15,7 @@ import {
   filterRankedResultados,
   findUnclaimedProfiles,
   formatAuthError,
+  getDrawTargetDate,
   formatDezena,
   generateSurpresinha,
   getPrizeInfo,
@@ -435,3 +438,59 @@ test('formatAuthError provides actionable recovery info for unauthorized domain 
   const unknown = formatAuthError({ code: 'auth/internal-error' });
   assert.match(unknown.message, /auth\/internal-error/);
 });
+
+test('getDrawTargetDate and computeDrawCountdown handle days, last 24h, started, and unknown contests', () => {
+  const target3100 = getDrawTargetDate(3100);
+  assert.ok(Number.isFinite(target3100));
+  assert.equal(getDrawTargetDate(9999), null);
+  assert.equal(
+    getDrawTargetDate(9999, { dataSorteioIso: '2027-02-01T20:00:00-03:00' }),
+    Date.parse('2027-02-01T20:00:00-03:00')
+  );
+
+  // 2 days, 3 hours, 5 minutes before draw -> minute tick
+  const twoDaysBefore = target3100 - (2 * 86400 + 3 * 3600 + 5 * 60 + 30) * 1000;
+  const cdDays = computeDrawCountdown(target3100, twoDaysBefore);
+  assert.equal(cdDays.status, 'days');
+  assert.equal(cdDays.label, 'Faltam 2d 3h 05min');
+  assert.equal(cdDays.heroLabel, 'faltam 2d 3h');
+  assert.equal(cdDays.tickMs, 60000);
+
+  // 5 hours, 12 minutes, 9 seconds before draw -> second tick
+  const last24h = target3100 - (5 * 3600 + 12 * 60 + 9) * 1000;
+  const cd24 = computeDrawCountdown(target3100, last24h);
+  assert.equal(cd24.status, 'last24h');
+  assert.equal(cd24.label, 'Faltam 05h 12min 09s');
+  assert.equal(cd24.tickMs, 1000);
+
+  // After scheduled draw time
+  const cdStarted = computeDrawCountdown(target3100, target3100 + 1000);
+  assert.equal(cdStarted.status, 'started');
+  assert.match(cdStarted.label, /aguardando divulgação/i);
+
+  // Missing target
+  assert.equal(computeDrawCountdown(null).status, 'none');
+});
+
+test('buildSimulationPreview limits default preview while never hiding Quadra/Quina/Sena hits', () => {
+  const sample = Array.from({ length: 30 }, (_, i) => ({
+    numero: i + 1,
+    hits: i < 15 ? 4 : 2
+  }));
+
+  const collapsed = buildSimulationPreview(sample, false, 12);
+  assert.equal(collapsed.items.length, 15);
+  assert.equal(collapsed.hiddenCount, 15);
+  assert.equal(collapsed.showingAll, false);
+
+  const expanded = buildSimulationPreview(sample, true, 12);
+  assert.equal(expanded.items.length, 30);
+  assert.equal(expanded.hiddenCount, 0);
+  assert.equal(expanded.showingAll, true);
+
+  const fewHits = Array.from({ length: 20 }, (_, i) => ({ numero: i + 1, hits: 2 }));
+  const preview12 = buildSimulationPreview(fewHits, false, 12);
+  assert.equal(preview12.items.length, 12);
+  assert.equal(preview12.hiddenCount, 8);
+});
+

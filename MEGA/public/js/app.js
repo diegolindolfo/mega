@@ -11,7 +11,11 @@ import {
 import { initCartela, renderCartela } from './cartela.js';
 import { initClaimProfile, renderClaimBanner } from './claim.js';
 import { getActiveResultado, initJogos, renderJogos } from './jogos.js';
-import { initResultadosPage, renderResultadosPage } from './resultados-page.js';
+import {
+  initResultadosPage,
+  renderResultadosPage,
+  updateResultadosCountdown
+} from './resultados-page.js';
 import { initAdmin, renderAdmin } from './admin.js';
 import { initPdfImport, renderPdfImportReview } from './pdf-import.js';
 import { initPrintMode, renderPrintSheet } from './print.js';
@@ -19,10 +23,12 @@ import { initPWA } from './pwa.js';
 import { setActiveView, state, subscribeState } from './store.js';
 import {
   clearChildren,
+  computeDrawCountdown,
   copyToClipboard,
   createEl,
   formatCurrencyBRL,
   formatDezena,
+  getDrawTargetDate,
   getInitials,
   pluralize,
   sanitizePhotoUrl
@@ -31,6 +37,7 @@ import {
 const PIX_SESSION_KEY = 'bolao_pix_expanded';
 let pixExpanded = false;
 let pendingAdminLoginFeedback = false;
+let countdownTimerId = null;
 try {
   pixExpanded = window.sessionStorage.getItem(PIX_SESSION_KEY) === '1';
 } catch {
@@ -191,13 +198,18 @@ function renderShell() {
           }
         } else {
           heroSub.classList.remove('hidden');
-          heroSub.textContent = `${pluralize(state.jogos.length, 'jogo')} · aguardando sorteio`;
+          const targetMs = getDrawTargetDate(state.config?.concurso, state.config);
+          const countdown = computeDrawCountdown(targetMs);
+          heroSub.textContent = countdown.heroLabel
+            ? `${pluralize(state.jogos.length, 'jogo')} · ${countdown.heroLabel}`
+            : `${pluralize(state.jogos.length, 'jogo')} · aguardando sorteio`;
           heroInlineBalls.classList.add('hidden');
           clearChildren(heroInlineBalls);
         }
       }
     }
   }
+  scheduleCountdownTick();
 
   // Regular participants only view games & results — hide Cartela & expand Jogos full-width
   const panelCartela = document.getElementById('panel-cartela');
@@ -612,6 +624,73 @@ function bindGlobalEvents() {
     setActiveView('resultados');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
+
+  // Participation & Prize Division Rules Modal
+  const regrasModal = document.getElementById('regras-modal');
+  const openRegrasModal = () => {
+    if (!regrasModal) return;
+    regrasModal.classList.remove('hidden');
+    document.getElementById('btn-regras-close')?.focus();
+  };
+  const closeRegrasModal = () => regrasModal?.classList.add('hidden');
+
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('[data-open-regras]')) {
+      openRegrasModal();
+    }
+  });
+  document.getElementById('btn-regras-close')?.addEventListener('click', closeRegrasModal);
+  document.getElementById('btn-regras-close-top')?.addEventListener('click', closeRegrasModal);
+  regrasModal?.addEventListener('click', (event) => {
+    if (event.target === regrasModal) closeRegrasModal();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && regrasModal && !regrasModal.classList.contains('hidden')) {
+      closeRegrasModal();
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopCountdownTick();
+    } else {
+      refreshCountdownUI();
+      scheduleCountdownTick();
+    }
+  });
+}
+
+function stopCountdownTick() {
+  if (countdownTimerId !== null) {
+    window.clearTimeout(countdownTimerId);
+    countdownTimerId = null;
+  }
+}
+
+function refreshCountdownUI() {
+  const heroSub = document.getElementById('hero-bolao-sub');
+  const resultado = getActiveResultado();
+  if (heroSub && !state.isAdmin && !resultado) {
+    const targetMs = getDrawTargetDate(state.config?.concurso, state.config);
+    const countdown = computeDrawCountdown(targetMs);
+    heroSub.textContent = countdown.heroLabel
+      ? `${pluralize(state.jogos.length, 'jogo')} · ${countdown.heroLabel}`
+      : `${pluralize(state.jogos.length, 'jogo')} · aguardando sorteio`;
+  }
+  updateResultadosCountdown();
+}
+
+function scheduleCountdownTick() {
+  stopCountdownTick();
+  if (document.hidden || getActiveResultado()) return;
+  const targetMs = getDrawTargetDate(state.config?.concurso, state.config);
+  const info = computeDrawCountdown(targetMs);
+  if (info.status === 'none' || info.status === 'started') return;
+
+  countdownTimerId = window.setTimeout(() => {
+    refreshCountdownUI();
+    scheduleCountdownTick();
+  }, info.tickMs);
 }
 
 function bootstrap() {

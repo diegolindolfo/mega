@@ -242,6 +242,30 @@
     }
   }
 
+  /* Distinct muted slate-emerald ball style for simulation preview (never confused with official draw) */
+  .dezena-pill--sim-lg {
+    background-color: #2B4539;
+    border-color: #2B4539;
+    color: #FFFFFF;
+    min-width: 0;
+    width: 100%;
+    max-width: 2.875rem;
+    aspect-ratio: 1 / 1;
+    height: auto;
+    margin-inline: auto;
+    padding: 0;
+    font-size: 1.0625rem;
+    font-weight: 700;
+  }
+
+  @media (min-width: 640px) {
+    .dezena-pill--sim-lg {
+      width: 2.875rem;
+      margin-inline: 0;
+      font-size: 1.125rem;
+    }
+  }
+
   /* Desktop Top Bar Nav Links (Zero-Pill Clean Text + Subtle Underline) */
   .desktop-nav-link {
     position: relative;

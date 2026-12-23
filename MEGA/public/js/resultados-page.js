@@ -10,18 +10,26 @@ import {
 } from './store.js';
 import { getActiveResultado } from './jogos.js';
 import {
+  buildSimulationPreview,
   clearChildren,
+  computeDrawCountdown,
   createEl,
   filterRankedResultados,
   formatDezena,
+  generateSurpresinha,
+  getDrawTargetDate,
   getInitials,
   getPrizeInfo,
+  parseDezenasInput,
   pluralize,
   sanitizePhotoUrl,
   summarizeResultados
 } from './utils.js';
 
 let resultsFilter = 'todos'; // 'todos' | 'meus' | 'pagos'
+let simDezenas = null; // number[] | null
+let simShowAll = false;
+let simOpenWhenPublished = false;
 
 /**
  * Initializes filter controls, ranking search, and navigation buttons on the Resultados page.
@@ -66,6 +74,7 @@ export function initResultadosPage(onToast) {
     try {
       const { found } = await tryLoadPublicResultado(true);
       if (found) {
+        simOpenWhenPublished = false;
         onToast?.('Resultado oficial carregado!', 'success');
       } else {
         onToast?.(`Concurso ${state.config.concurso} ainda não foi divulgado pela Caixa.`, 'info');
@@ -75,6 +84,147 @@ export function initResultadosPage(onToast) {
       btnCheckNow.textContent = 'Conferir agora';
     }
   });
+
+  // Simulator controls
+  const simForm = document.getElementById('simulador-form');
+  const simInput = document.getElementById('simulador-input');
+  const btnSimClear = document.getElementById('btn-simulador-clear');
+  const btnSimRandom = document.getElementById('btn-simulador-random');
+  const btnSimReset = document.getElementById('btn-simulador-reset');
+  const btnSimShowAll = document.getElementById('btn-simulador-show-all');
+  const btnToggleSimPublished = document.getElementById('btn-toggle-simulador-published');
+
+  const applySimInput = (rawText, showIncompleteError = false) => {
+    const clean = String(rawText || '').trim();
+    btnSimClear?.classList.toggle('hidden', !clean);
+    const feedbackEl = document.getElementById('simulador-feedback');
+
+    if (!clean) {
+      simDezenas = null;
+      simShowAll = false;
+      if (feedbackEl) {
+        feedbackEl.classList.add('hidden');
+        feedbackEl.textContent = '';
+      }
+      renderSimulador();
+      return;
+    }
+
+    const expected = Number(state.config.dezenasPorJogo) || 6;
+    const parsed = parseDezenasInput(clean, expected);
+    if (parsed.valid) {
+      simDezenas = parsed.dezenas;
+      simShowAll = false;
+      if (feedbackEl) {
+        feedbackEl.classList.add('hidden');
+        feedbackEl.textContent = '';
+      }
+      renderSimulador();
+      return;
+    }
+
+    simDezenas = null;
+    simShowAll = false;
+    const tokensCount = (clean.match(/\d+/g) || []).length;
+    const shouldWarn =
+      showIncompleteError ||
+      tokensCount >= expected ||
+      parsed.reason.includes('fora de') ||
+      parsed.reason.includes('repetidas');
+
+    if (feedbackEl) {
+      if (shouldWarn) {
+        feedbackEl.textContent = parsed.reason;
+        feedbackEl.classList.remove('hidden');
+      } else {
+        feedbackEl.textContent = '';
+        feedbackEl.classList.add('hidden');
+      }
+    }
+    renderSimulador();
+  };
+
+  const resetSimulador = (focusInput = false) => {
+    simDezenas = null;
+    simShowAll = false;
+    if (simInput) {
+      simInput.value = '';
+      if (focusInput) simInput.focus();
+    }
+    btnSimClear?.classList.add('hidden');
+    const feedbackEl = document.getElementById('simulador-feedback');
+    if (feedbackEl) {
+      feedbackEl.classList.add('hidden');
+      feedbackEl.textContent = '';
+    }
+    renderSimulador();
+  };
+
+  simForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    applySimInput(simInput?.value || '', true);
+  });
+
+  simInput?.addEventListener('input', () => {
+    applySimInput(simInput.value, false);
+  });
+
+  btnSimClear?.addEventListener('click', () => resetSimulador(true));
+  btnSimReset?.addEventListener('click', () => resetSimulador(false));
+
+  btnSimRandom?.addEventListener('click', () => {
+    const expected = Number(state.config.dezenasPorJogo) || 6;
+    const generated = generateSurpresinha(expected);
+    const formatted = generated.map(formatDezena).join(' ');
+    if (simInput) simInput.value = formatted;
+    btnSimClear?.classList.remove('hidden');
+    const feedbackEl = document.getElementById('simulador-feedback');
+    if (feedbackEl) {
+      feedbackEl.classList.add('hidden');
+      feedbackEl.textContent = '';
+    }
+    simDezenas = generated;
+    simShowAll = false;
+    renderSimulador();
+  });
+
+  btnSimShowAll?.addEventListener('click', () => {
+    simShowAll = !simShowAll;
+    renderSimulador();
+  });
+
+  btnToggleSimPublished?.addEventListener('click', () => {
+    simOpenWhenPublished = !simOpenWhenPublished;
+    renderResultadosPage();
+    if (simOpenWhenPublished) {
+      document.getElementById('simulador-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+}
+
+/**
+ * Updates only the countdown text on the waiting card without re-rendering game lists.
+ */
+export function updateResultadosCountdown() {
+  const countdownEl = document.getElementById('resultados-waiting-countdown');
+  if (!countdownEl) return;
+
+  if (getActiveResultado()) {
+    countdownEl.classList.add('hidden');
+    countdownEl.textContent = '';
+    return;
+  }
+
+  const targetMs = getDrawTargetDate(state.config?.concurso, state.config);
+  const info = computeDrawCountdown(targetMs);
+  if (info.status === 'none') {
+    countdownEl.classList.add('hidden');
+    countdownEl.textContent = '';
+    return;
+  }
+
+  countdownEl.textContent = info.label;
+  countdownEl.classList.remove('hidden');
 }
 
 /**
@@ -85,6 +235,7 @@ export function renderResultadosPage() {
   const publishedWrap = document.getElementById('resultados-published');
   const btnGoAdmin = document.getElementById('btn-resultados-ir-admin');
   const btnGoApostas = document.getElementById('btn-resultados-ir-apostas');
+  const btnToggleSim = document.getElementById('btn-toggle-simulador-published');
 
   if (!waitingCard || !publishedWrap) return;
 
@@ -100,15 +251,144 @@ export function renderResultadosPage() {
     waitingCard.classList.remove('hidden');
     publishedWrap.classList.add('hidden');
     renderWaitingSummary();
+    updateResultadosCountdown();
+    renderSimulador(false);
     return;
   }
 
   waitingCard.classList.add('hidden');
   publishedWrap.classList.remove('hidden');
+  updateResultadosCountdown();
+
+  if (btnToggleSim) {
+    btnToggleSim.setAttribute('aria-expanded', simOpenWhenPublished ? 'true' : 'false');
+    btnToggleSim.textContent = simOpenWhenPublished ? 'Fechar simulação' : 'Simular outro resultado';
+  }
 
   renderPublishedDraw(resultado);
   renderScoreSummary(resultado);
   renderRankedGames(resultado);
+  renderSimulador(true);
+}
+
+function renderSimulador(hasOfficialResult = Boolean(getActiveResultado())) {
+  const section = document.getElementById('simulador-section');
+  const resultsWrap = document.getElementById('simulador-results-wrap');
+  if (!section || !resultsWrap) return;
+
+  const shouldShowSection = !hasOfficialResult || simOpenWhenPublished;
+  section.classList.toggle('hidden', !shouldShowSection);
+  if (!shouldShowSection) return;
+
+  if (!Array.isArray(simDezenas) || simDezenas.length === 0) {
+    resultsWrap.classList.add('hidden');
+    return;
+  }
+
+  resultsWrap.classList.remove('hidden');
+
+  const ballsEl = document.getElementById('simulador-balls');
+  if (ballsEl) {
+    clearChildren(ballsEl);
+    for (const num of simDezenas) {
+      ballsEl.appendChild(
+        createEl('span', {
+          className: 'dezena-pill dezena-pill--sim-lg',
+          text: formatDezena(num)
+        })
+      );
+    }
+  }
+
+  const summary = summarizeResultados(getNumberedJogos(), simDezenas, '');
+  const senaEl = document.getElementById('sim-count-sena');
+  const quinaEl = document.getElementById('sim-count-quina');
+  const quadraEl = document.getElementById('sim-count-quadra');
+  const bestEl = document.getElementById('sim-best-mark');
+  if (senaEl) senaEl.textContent = String(summary.senaCount);
+  if (quinaEl) quinaEl.textContent = String(summary.quinaCount);
+  if (quadraEl) quadraEl.textContent = String(summary.quadraCount);
+  if (bestEl) bestEl.textContent = summary.totalJogos === 0 ? '0/6' : `${summary.bestHits}/6`;
+
+  const listEl = document.getElementById('simulador-ranking-list');
+  const btnShowAll = document.getElementById('btn-simulador-show-all');
+  if (!listEl) return;
+
+  const preview = buildSimulationPreview(summary.ranked, simShowAll, 12);
+  const hitSet = new Set(simDezenas.map(Number));
+
+  clearChildren(listEl);
+  preview.items.forEach((jogo, idx) => {
+    const prize = getPrizeInfo(jogo.hits);
+    const topRow = createEl('div', {
+      className: 'flex items-center justify-between gap-2',
+      children: [
+        createEl('div', {
+          className: 'flex items-center gap-1.5 min-w-0',
+          children: [
+            createEl('span', {
+              className: 'text-xs font-bold text-[var(--text-muted)] tabular-nums',
+              text: `#${idx + 1}`
+            }),
+            createEl('span', {
+              className: 'text-xs text-[var(--border-strong)]',
+              text: '·'
+            }),
+            createEl('span', {
+              className: 'text-xs font-semibold text-[var(--text-primary)] tabular-nums',
+              text: `Jogo ${String(jogo.numero).padStart(3, '0')}`
+            })
+          ]
+        }),
+        createEl('span', {
+          className: `text-xs font-bold tabular-nums shrink-0 ${
+            jogo.hits >= 5
+              ? 'text-[var(--accent)]'
+              : jogo.hits === 4
+                ? 'text-amber-800'
+                : 'text-[var(--text-muted)]'
+          }`,
+          text: prize.label
+        })
+      ]
+    });
+
+    const ballsRow = createEl('div', {
+      className: 'grid grid-cols-6 gap-2',
+      children: (jogo.dezenas || []).map((num) => {
+        const isHit = hitSet.has(Number(num));
+        return createEl('span', {
+          className: `dezena-pill dezena-pill--card ${isHit ? 'dezena-pill--hit' : 'dezena-pill--dim'}`,
+          text: formatDezena(num)
+        });
+      })
+    });
+
+    listEl.appendChild(
+      createEl('article', {
+        className: `border rounded-2xl px-3.5 py-3 sm:p-4 space-y-2.5 ${
+          jogo.hits >= 4
+            ? 'bg-[#F2FAF6] border-emerald-300'
+            : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
+        }`,
+        children: [topRow, ballsRow]
+      })
+    );
+  });
+
+  if (btnShowAll) {
+    if (summary.ranked.length <= 12 && preview.hiddenCount === 0) {
+      btnShowAll.classList.add('hidden');
+    } else if (preview.hiddenCount > 0) {
+      btnShowAll.classList.remove('hidden');
+      btnShowAll.textContent = `Ver todos os ${summary.ranked.length} jogos (+${preview.hiddenCount})`;
+    } else if (simShowAll && summary.ranked.length > 12) {
+      btnShowAll.classList.remove('hidden');
+      btnShowAll.textContent = 'Mostrar apenas os melhores';
+    } else {
+      btnShowAll.classList.add('hidden');
+    }
+  }
 }
 
 function getNumberedJogos() {
